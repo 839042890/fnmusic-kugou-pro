@@ -173,6 +173,10 @@ rm -f app/.env
 STAGE_APP="$STAGE_ROOT/app"
 stage app "$STAGE_APP"
 chmod 755 "$STAGE_APP/proxy/run_proxy.sh"
+# 设置页顶栏图标改成 data-URI 内嵌：扩展服务只返回 settings.html 本身，没有静态
+# 文件路由，页面里的 /ICON.PNG 在运行时取不到（小写 /icon.png 更必 404）。
+# 只改暂存副本，仓库里保留可读的 src="/ICON.PNG"。
+python3 tools/embed_settings_icon.py "$STAGE_APP/web/settings.html" ICON.PNG
 tar czf app.tgz "${TARFIX[@]}" -C "$STAGE_APP" .
 
 if tar tzf app.tgz | grep -qxE '\./\.env|\.env'; then
@@ -201,6 +205,9 @@ echo "▸ checksum: $CHECK"
 STAGE_FPK="$STAGE_ROOT/fpk"
 mkdir -p "$STAGE_FPK"
 cp -a manifest app.tgz cmd config wizard ICON.PNG ICON_256.PNG LICENSE "$STAGE_FPK"/
+# 向导页也内嵌图标：向导在 fpk 里是独立目录（wizard/），运行时同样取不到 /ICON.PNG。
+# 与设置页同一份 ICON.PNG，同一脚本，只改暂存副本。
+python3 tools/embed_settings_icon.py "$STAGE_FPK/wizard/ui/index.html" ICON.PNG
 find "$STAGE_FPK" -type d -exec chmod 755 {} +
 find "$STAGE_FPK" -type f -exec chmod 644 {} +
 chmod 755 "$STAGE_FPK"/cmd/*
