@@ -10,6 +10,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
+TOOL = PKG / "tools" / "embed_settings_icon.py"
+if not TOOL.is_file():
+    # 解包后的载荷不带 tools/（构建期工具不进包）；本测试只在源码仓跑
+    print("test_embed_settings_icon: SKIP（无 tools/，解包载荷里不适用）")
+    sys.exit(0)
 sys.path.insert(0, str(PKG / "tools"))
 import embed_settings_icon as emb  # noqa: E402
 

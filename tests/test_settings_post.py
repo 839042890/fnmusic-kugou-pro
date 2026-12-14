@@ -283,14 +283,24 @@ def s11():
 
 
 def s10():
-    """图标：src 是 /ICON.PNG（Linux 区分大小写，小写必 404），且打包注入工具真能注入。"""
-    assert 'src="/ICON.PNG"' in HTML, "顶栏图标没指向 /ICON.PNG"
-    assert '"/icon.png"' not in HTML and "'/icon.png'" not in HTML, "残留小写 icon.png"
+    """图标：仓库里 src 指向 /ICON.PNG（Linux 区分大小写），打包后应内嵌成 data-URI。
+
+    这条必须在两种形态下都成立：工作树（可读外链）与解包后的载荷（纯 data-URI）。
+    """
+    embedded = re.search(r'src="data:image/png;base64,[A-Za-z0-9+/=]+"', HTML)
+    assert 'src="/ICON.PNG"' in HTML or embedded, "顶栏图标既没指向 /ICON.PNG，也没内嵌 data-URI"
+    if embedded:
+        assert 'src="/ICON.PNG"' not in HTML, "已内嵌成 data-URI 却又残留外链 src"
+    assert '\"/icon.png\"' not in HTML and "'/icon.png'" not in HTML, "残留小写 icon.png"
     assert (PKG / "ICON.PNG").is_file(), "仓库根 ICON.PNG 不存在"
     tool = PKG / "tools" / "embed_settings_icon.py"
-    assert tool.is_file(), "缺少 tools/embed_settings_icon.py（打包时把图标内嵌进页面）"
-    out = tool.read_text(encoding="utf-8")
-    assert "ICON.PNG" in out and "data:image/png;base64," in out, "注入工具没引用 ICON.PNG 或没生成 data-URI"
+    if not tool.is_file():
+        # 解包后的载荷不带 tools/（构建期工具不进包），这一项只在源码仓有判据
+        pass
+    else:
+        out = tool.read_text(encoding="utf-8")
+        assert "ICON.PNG" in out and "data:image/png;base64," in out, \
+            "注入工具没引用 ICON.PNG 或没生成 data-URI"
     assert "version-badge" not in HTML and "版本徽标" not in HTML, "顶栏不该有版本徽标"
     assert not re.search(r"v\d+\.\d+\.\d+", HTML), "页面里写死了版本号"
 
