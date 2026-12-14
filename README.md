@@ -9,7 +9,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-fnOS%20x86-green.svg)]()
-![Version](https://img.shields.io/badge/version-1.3.4-orange.svg)
+![Version](https://img.shields.io/badge/version-1.3.5-orange.svg)
 
 ---
 
@@ -403,6 +403,7 @@ sudo FNMUSIC_ADOPT_WIZARD=1 appcenter-cli install-fpk fnmusic_kugou_pro-*.fpk
 
 | 版本 | 要点 |
 |---|---|
+| **1.3.5** | **设置页改版**：品牌色统一、分段页签、状态徽标、checkbox 开关、按钮三态、深色补全、体积上限按 MiB；后端 `kugou_enabled` 归一化修复；图标构建时内嵌 |
 | **1.3.4** | **红心状态修复**：接管 `track/metadata`，在线曲目 `isFavorite` 反映真实收藏，红心常亮、可取消收藏 |
 | **1.3.3** | **Android 收藏页空白修复**：`album.releaseDate` 必须为字符串、`year` 必须为 null、去掉 `album.artists` |
 | **1.3.2** | 收藏列表按 `page/size` 分页（默认 100、上限 200），`total` 给全量；补 `favoriteAt` |

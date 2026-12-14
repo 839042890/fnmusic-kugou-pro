@@ -25,6 +25,33 @@
 
 ---
 
+## [1.3.5] — 2026-12-14
+
+### 改版（设置页视觉与控件结构）
+- 品牌色统一为应用图标的蓝；顶栏改为「图标 + 标题 + 副标题」；页签改分段控件；
+  「服务状态」三项统一成徽标；按钮收敛为主按钮（品牌蓝实心）/ 次按钮（描边）/ 危险（红描边）
+- 六个布尔项由 `<select>` 改为 `<input type=checkbox role=switch>` + `label[for]`；
+  **提交字段名一字未变**（`kugou_enabled` / `save_enabled` / `save_write_tags` / `save_write_cover` /
+  `save_write_lyric` / `local_first`），后端解析无需迁移
+- 去掉预览稿里的 400ms `setInterval` 同步与「隐藏 select + 假开关」结构；
+  体积上限只在渲染（bytes→MiB）与提交（MiB→bytes）两处换算
+- 歌单目录一次请求、两个渲染函数共用同一份数据；扫码轮询加 `visibilitychange`（后台不轮询）
+- 深色模式补完整（页面底色/卡片/输入框/阴影全部随主题）
+
+### 修复（后端）
+- `kugou_enabled` 统一走 `_bool_to_digit`：原手写 `value in ("1","true","True","yes")`
+  会把原生 checkbox 提交的 `"on"` 判成 False——勾着保存等于把音源关掉
+- **行为说明**：`kugou_enabled` 空串语义由「没提交 = 不改」变为「关源」。页面始终提交 `1`/`0`
+  所以前端无感；第三方直接 `POST kugou_enabled=` 空值时行为不同
+
+### 打包
+- `ICON.PNG` 在构建时内嵌成 data-URI（设置页 + 向导页）：扩展服务没有静态文件路由，
+  原页面里的 `/ICON.PNG` 在运行时本就是 404（Linux 区分大小写）
+
+### 测试
+- `test_settings_post` / `test_settings_page_load` / `test_local_first` / `test_online_favorites`
+  按新结构改写断言；新增 `test_embed_settings_icon`
+
 ## [1.3.4] — 2026-11-25
 
 ### 修复（红心状态不保持 / 无法取消收藏）
