@@ -838,8 +838,10 @@ def test_s3_list_diagnostic_log() -> None:
 
 def test_s4_settings_controls_static() -> None:
     html = (PKG / "app" / "web" / "settings.html").read_text(encoding="utf-8")
+    # "已导入" 是改版前的结果文案（"已导入 X／跳过 Y／失败 Z"）。改版后展示为
+    # "新增 X 首／跳过 Y 首／失败 Z 首"，这里断言三数都展示出来，不再钉文案前缀。
     for token in ("导入歌单到用户收藏", "btn-online-fav-import", "btn-online-fav-undo",
-                  "已导入", "跳过", "失败", "撤销"):
+                  "imported", "skipped", "failed", "跳过", "失败", "撤销"):
         assert token in html, token
     section_start = html.index("导入歌单到用户收藏")
     section_end = html.index('id="of-msg"', section_start)

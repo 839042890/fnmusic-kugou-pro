@@ -12,146 +12,228 @@ Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞牛音乐酷狗增强</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23667eea'/%3E%3Cpath d='M13 23V11l9-2v12' stroke='white' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='23' r='2.6' fill='white'/%3E%3Ccircle cx='20' cy='21' r='2.6' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63e5'/%3E%3Cpath d='M13 23V11l9-2v12' stroke='white' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='23' r='2.6' fill='white'/%3E%3Ccircle cx='20' cy='21' r='2.6' fill='white'/%3E%3C/svg%3E">
 <style>
+:root{
+  --brand:#0b63e5;--brand-deep:#0a54c4;--brand-soft:#e8f1fe;
+  --bg:#f4f6fa;--bg-elev:#fff;--card:#fff;--border:#e3e8ef;--border-soft:#eef2f7;
+  --text:#1c2430;--text-2:#4b5563;--text-3:#6b7280;--text-4:#98a2b3;
+  --input-bg:#fff;--input-border:#d5dbe3;--hover:#f6f8fc;--seg-bg:#e9eef5;
+  --ok-bg:#e7f6ec;--ok-fg:#1d7a3d;--warn-bg:#fff4d6;--warn-fg:#8a5a00;--off-bg:#fdecec;--off-fg:#b42318;
+  --danger:#d92d20;--danger-bg:#fdecec;--switch-off:#c9d1db;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+  --shadow-brand:0 1px 2px rgba(11,99,229,.25),0 2px 6px rgba(11,99,229,.18);
+  --focus:0 0 0 3px rgba(11,99,229,.18);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --brand:#3b82f6;--brand-deep:#2563eb;--brand-soft:#172b4d;
+    --bg:#0e1116;--bg-elev:#151a21;--card:#151a21;--border:#262d37;--border-soft:#1f252e;
+    --text:#e6e9ee;--text-2:#c2c8d1;--text-3:#9aa3af;--text-4:#6f7885;
+    --input-bg:#0f1319;--input-border:#303845;--hover:#1b212a;--seg-bg:#1b212a;
+    --ok-bg:#0f2a1a;--ok-fg:#6ee39b;--warn-bg:#2e2410;--warn-fg:#f5c451;--off-bg:#2d1518;--off-fg:#ff8a80;
+    --danger:#ff6b5e;--danger-bg:#2d1518;--switch-off:#3a4350;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 2px 8px rgba(0,0,0,.35);
+    --shadow-brand:0 1px 2px rgba(0,0,0,.4),0 2px 8px rgba(59,130,246,.25);
+    --focus:0 0 0 3px rgba(59,130,246,.35);
+  }
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f5f5;color:#333;padding:20px}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);padding:20px;line-height:1.5;-webkit-font-smoothing:antialiased}
 .c{max-width:760px;margin:0 auto}
-.hdr{background:linear-gradient(135deg,#667eea,#764ba2);color:white;padding:24px;border-radius:12px 12px 0 0}
-.hdr h1{font-size:20px;margin-bottom:4px}.hdr .sub{font-size:13px;opacity:.85}
-.card{background:white;padding:20px;border-radius:0 0 12px 12px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-.card+.card{margin-top:14px;border-radius:12px}
-.card h2{font-size:15px;margin-bottom:12px;color:#444;border-left:3px solid #667eea;padding-left:10px}
-.row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0}.row:last-child{border:none}.row .k{color:#888;font-size:13px}.row .v{font-size:13px;font-weight:500}
-.badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600}.badge.on{background:#d4f5d4;color:#2d7a2d}.badge.off{background:#f5d4d4;color:#a03030}.badge.warn{background:#fff3cd;color:#8a6d3b}
-label{display:block;font-size:13px;color:#666;margin-bottom:4px}
-input[type=text],select{width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:14px;margin-bottom:10px}
-.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.btn{padding:8px 20px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;color:white;display:inline-block;text-decoration:none}.btn:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.15)}.btn-primary{background:#667eea}.btn-warn{background:#f39c12}.btn-danger{background:#e74c3c}.btn-green{background:#27ae60}.btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
-.hint{color:#888;font-size:12px;margin-top:8px;line-height:1.5}.msg{padding:10px 14px;border-radius:6px;margin-bottom:12px;font-size:13px;display:none}.msg.ok{background:#d4f5d4;color:#2d7a2d;display:block}.msg.err{background:#f5d4d4;color:#a03030;display:block}.qrbox{text-align:center;padding:16px 0}
-.pm-modes{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 10px}.pm-modes label{display:flex;align-items:center;gap:5px;margin:0;color:#444}.pm-modes input{width:auto;margin:0}.pm-list{max-height:260px;overflow:auto;border:1px solid #eee;border-radius:6px;padding:6px 10px;margin-bottom:10px}.pm-item{display:flex;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid #f5f5f5;font-size:13px}.pm-item:last-child{border:none}.pm-item .nm{flex:1;min-width:0;word-break:break-all}.pm-item .cnt{color:#999;font-size:12px;white-space:nowrap}.pm-item.disabled{color:#bbb}.pm-item input[type=checkbox]{width:auto;margin:0}.pm-empty{color:#999;font-size:12px;padding:8px 0}
-.tabs{display:flex;flex-wrap:nowrap;gap:2px;align-items:stretch;overflow-x:auto;overflow-y:hidden;white-space:nowrap;background:#fff;border-bottom:1px solid #ececf3;padding:0 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.hdr{display:flex;align-items:center;gap:14px;background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow);margin-bottom:14px}
+.brand-icon{flex:0 0 auto;width:48px;height:48px;border-radius:12px;object-fit:cover}
+.hdr h1{font-size:19px;line-height:1.3;font-weight:700;letter-spacing:.2px}
+.hdr .sub{font-size:13px;color:var(--text-3);margin-top:2px}
+.tabs{display:flex;gap:3px;background:var(--seg-bg);border-radius:10px;padding:3px;margin-bottom:14px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tab-btn{flex:0 0 auto;appearance:none;border:0;border-bottom:3px solid transparent;background:transparent;color:#666;padding:12px 14px 9px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
-.tab-btn:hover{color:#4c5fd7;background:#f7f8ff}
-.tab-btn.active{color:#667eea;border-bottom-color:#667eea}
-.tab-btn:focus-visible{outline:2px solid #667eea;outline-offset:-2px}
+.tab-btn{flex:1 1 0;min-width:max-content;appearance:none;border:0;border-radius:8px;background:transparent;color:var(--text-2);padding:8px 14px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{background:var(--card);color:var(--brand);box-shadow:var(--shadow)}
+.tab-btn:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:var(--shadow)}
+.card+.card{margin-top:14px}
+.card h2{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--text);margin-bottom:14px}
+.card h2::before{content:"";width:3px;height:15px;border-radius:2px;background:var(--brand)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border-soft)}
+.row:last-child{border:none}
+.row .k{color:var(--text-3);font-size:13px}
+.row .v{font-size:13px;font-weight:500;min-width:0;text-align:right}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}
+.badge.on{background:var(--ok-bg);color:var(--ok-fg)}
+.badge.off{background:var(--off-bg);color:var(--off-fg)}
+.badge.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field>.row{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:2px 12px;padding:0;border:none}
+.field>.row .txt{flex:1 1 auto;min-width:0}
+.field>.row .txt label{display:block;font-size:14px;font-weight:600;color:var(--text)}
+.field>.row .hint{margin-top:2px}
+label,.lbl{font-size:13px;font-weight:600;color:var(--text-2)}
+input[type=text],select{width:100%;padding:9px 11px;background:var(--input-bg);color:var(--text);border:1px solid var(--input-border);border-radius:8px;font:inherit;font-size:14px;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,select:focus{outline:none;border-color:var(--brand);box-shadow:var(--focus)}
+input[type=text]::placeholder{color:var(--text-4)}
+.switch{flex:0 0 auto;appearance:none;-webkit-appearance:none;position:relative;width:44px;height:26px;margin-top:2px;border-radius:999px;background:var(--switch-off);cursor:pointer;transition:background .18s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.25);transition:transform .18s}
+.switch:checked{background:var(--brand)}
+.switch:checked::after{transform:translateX(18px)}
+.switch:focus-visible{outline:none;box-shadow:var(--focus)}
+.switch:disabled{opacity:.6;cursor:not-allowed}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.btn{appearance:none;width:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:8px 18px;border-radius:8px;border:1px solid transparent;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,box-shadow .15s}
+.btn:focus-visible{outline:none;box-shadow:var(--focus)}
+.btn-primary{background:var(--brand);color:#fff;box-shadow:var(--shadow-brand)}
+.btn-primary:hover:not(:disabled){background:var(--brand-deep)}
+.btn-secondary{background:transparent;color:var(--brand);border-color:var(--brand)}
+.btn-secondary:hover:not(:disabled){background:var(--brand-soft)}
+.btn-danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+.btn-danger:hover:not(:disabled){background:var(--danger-bg)}
+.hint{color:var(--text-3);font-size:12px;line-height:1.6;margin-top:4px}
+.hint code{background:var(--border-soft);padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+.more{margin-top:8px;font-size:12px;color:var(--text-3)}
+.more>summary{cursor:pointer;color:var(--brand);font-weight:600;list-style:none;user-select:none}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary::before{content:"▸ ";display:inline-block;transition:transform .15s}
+.more[open]>summary::before{transform:rotate(90deg)}
+.more p{margin-top:6px;line-height:1.7}
+.msg{padding:10px 14px;border-radius:10px;margin-bottom:12px;font-size:13px;display:none}
+.msg.ok{background:var(--ok-bg);color:var(--ok-fg);display:block}
+.msg.err{background:var(--off-bg);color:var(--off-fg);display:block}
+.pm-modes{display:flex;gap:16px;flex-wrap:wrap;margin:2px 0 12px}
+.pm-modes label{display:flex;align-items:center;gap:6px;font-weight:500;color:var(--text-2);cursor:pointer}
+.pm-modes input{width:auto;accent-color:var(--brand)}
+.pm-list{max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:4px 12px;margin-bottom:10px}
+.pm-item{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--border-soft);font-size:13px}
+.pm-item:last-child{border:none}
+.pm-item .nm{flex:1;min-width:0;word-break:break-all}
+.pm-item .cnt{color:var(--text-4);font-size:12px;white-space:nowrap}
+.pm-item.disabled{color:var(--text-4)}
+.pm-item input[type=checkbox]{width:auto;margin:0;accent-color:var(--brand)}
+.pm-empty{color:var(--text-4);font-size:12px;padding:8px 0}
+.qrbox{text-align:center;padding:16px 0}
+.qrbox img{border-radius:10px;background:#fff}
+#login-invalid-hint{color:var(--off-fg)}
 .card[hidden]{display:none!important}
-@media (prefers-color-scheme:dark){.tabs{background:#202127;border-bottom-color:#343640}.tab-btn{color:#c7cad4}.tab-btn:hover{color:#fff;background:#2a2c34}.tab-btn.active{color:#aeb8ff;border-bottom-color:#8f9cff}}
+@media (max-width:480px){
+  body{padding:10px}
+  .hdr{padding:14px 16px;gap:12px}
+  .brand-icon{width:40px;height:40px;border-radius:10px}
+  .hdr h1{font-size:17px}
+  .card{padding:16px}
+  .tab-btn{font-size:13px;padding:8px 10px}
+  .btns .btn{flex:1 1 auto}
+}
 </style>
 </head>
 <body>
 <div class="c">
-<div class="hdr"><h1>飞牛音乐酷狗增强</h1><div class="sub">KuGouMusicApi 音源与扫码登录</div></div>
-<nav class="tabs" aria-label="设置分页">
-<button type="button" class="tab-btn active" id="tab-1" data-settings-tab="tab-1" aria-pressed="true">连接与音源</button>
-<button type="button" class="tab-btn" id="tab-2" data-settings-tab="tab-2" aria-pressed="false">存储与配置</button>
-<button type="button" class="tab-btn" id="tab-3" data-settings-tab="tab-3" aria-pressed="false">歌单与扩展</button>
+<header class="hdr">
+<img class="brand-icon" id="brand-icon" src="/ICON.PNG" alt="" width="48" height="48">
+<div><h1>飞牛音乐酷狗增强</h1><div class="sub">把自建 KuGouMusicApi 接入飞牛音乐：搜索、播放、收藏与边播边存</div></div>
+</header>
+<nav class="tabs" role="tablist" aria-label="设置分页">
+<button type="button" class="tab-btn active" id="tab-1" role="tab" data-settings-tab="tab-1" aria-pressed="true">连接与音源</button>
+<button type="button" class="tab-btn" id="tab-2" role="tab" data-settings-tab="tab-2" aria-pressed="false">存储与配置</button>
+<button type="button" class="tab-btn" id="tab-3" role="tab" data-settings-tab="tab-3" aria-pressed="false">歌单与扩展</button>
 </nav>
-<div id="msg" class="msg"></div>
+<div id="msg" class="msg" role="status" aria-live="polite"></div>
+
 <div class="card" data-tab-card="tab-1">
 <h2>服务状态</h2>
 <div class="row"><span class="k">扩展服务</span><span class="v"><span class="badge warn" id="health-badge">检测中</span></span></div>
-<div class="row"><span class="k">上游音乐</span><span class="v" id="upstream">检测中</span></div>
-<div class="row"><span class="k">KuGou 源</span><span class="v" id="kugou">检测中</span></div>
+<div class="row"><span class="k">上游音乐</span><span class="v"><span class="badge warn" id="upstream">检测中</span></span></div>
+<div class="row"><span class="k">KuGou 源</span><span class="v"><span class="badge warn" id="kugou">检测中</span></span></div>
 </div>
+
 <div class="card" data-tab-card="tab-1">
 <h2>KuGou 音源配置</h2>
-<label>API 地址</label>
-<input type="text" id="kugou_url" placeholder="http://127.0.0.1:8899">
-<label>音质 (kbps)</label>
+<div class="field"><label for="kugou_url">API 地址</label><input type="text" id="kugou_url" placeholder="http://127.0.0.1:8899"></div>
+<div class="field"><label for="kugou_quality">优先音质</label>
 <select id="kugou_quality">
-<option value="high">high</option><option value="320">320</option><option value="128">128</option><option value="64">64</option>
-</select>
-<label>启用状态</label>
-<select id="kugou_enabled"><option value="1">启用</option><option value="0">停用</option></select>
-<div class="btns"><button class="btn btn-green" id="btn-save-main" disabled onclick="saveSettings()">保存配置</button><button class="btn btn-primary" onclick="loadAll()">刷新</button></div>
+<option value="high">最高（自动选择可用最高音质）</option><option value="320">320 kbps（需要酷狗 VIP）</option><option value="128">128 kbps（省流量）</option><option value="64">64 kbps（保底）</option>
+</select></div>
+<div class="field"><div class="row"><div class="txt"><label for="kugou_enabled">启用 KuGou 音源</label><div class="hint">关闭后搜索与播放不再使用酷狗源</div></div><input type="checkbox" id="kugou_enabled" name="kugou_enabled" class="switch" role="switch"></div></div>
+<div class="btns"><button type="button" class="btn btn-primary" id="btn-save-main" disabled onclick="saveMainOpts()">保存配置</button><button type="button" class="btn btn-secondary" id="btn-refresh-main" onclick="loadAll()">刷新</button></div>
 <div class="hint">保存后请重启扩展应用，使 KuGou 源配置生效。</div>
 </div>
-<div class="card" data-tab-card="tab-2" hidden>
-<h2>边播边存</h2>
-<div class="row"><span class="k">功能状态</span><span class="v"><span class="badge off" id="save-badge">未开启</span></span></div>
-<label>启用边播边存</label>
-<select id="save_enabled"><option value="1">开启（完整播放后归档到曲库）</option><option value="0">关闭</option></select>
-<label>落盘目录（留空 = 使用飞牛曲库目录）</label>
-<input type="text" id="save_dir" placeholder="例如 /vol1/1000/music/kugou">
-<div class="hint" id="save-dir-hint">探测中...</div>
-<label>归档内容</label>
-<select id="save_write_tags"><option value="1">写标签 + 歌词 + 封面（推荐）</option><option value="0">只存音频文件</option></select>
-<label>封面</label>
-<select id="save_write_cover"><option value="1">内嵌封面，并另存同名图片</option><option value="0">不处理封面</option></select>
-<label>歌词</label>
-<select id="save_write_lyric"><option value="1">另存同名 .lrc</option><option value="0">不存歌词</option></select>
-<label>播放优先使用本地文件</label>
-<select id="local_first"><option value="1">开启（已存过的歌直接读本地，推荐）</option><option value="0">关闭（每次都走酷狗 CDN）</option></select>
-<label>去重索引目录（留空 = 跟随落盘目录，推荐）</label>
-<input type="text" id="save_marker_dir" placeholder="留空即可，会自动放到落盘目录下的 .fnmusic_save_index">
-<div class="hint" id="save-marker-hint">探测中...</div>
-<div class="btns"><button class="btn btn-green" id="btn-save-archive" disabled onclick="saveSaveOpts()">保存边播边存设置</button></div>
-<div class="hint">开启后，<b>完整播放</b>一首在线歌曲（不拖动进度条、不中途切歌）才会归档到曲库，之后可离线播放。拖动/切歌只存了部分字节时不会误存半首歌。<br>
-文件名为「歌手 - 歌名」，已归档过的不会重复保存；写盘先写临时文件再原子替换，避免飞牛扫描到半截文件。<br>
-落盘目录必须位于飞牛共享曲库内（否则飞牛音乐扫不到）；含 <code>..</code> 或经符号链接逃出曲库的路径会被拒绝。<br>
-<b>去重索引目录</b>用来记「哪首歌已经存过」。留空时会自动放到落盘目录下的隐藏目录，跟着曲库走——这样覆盖安装/升级扩展不会丢索引，也就不会把听过的歌再存一遍成「歌名 (2)」。</div>
-</div>
-<div class="card" data-tab-card="tab-3" hidden>
-<h2>歌单显示范围</h2>
-<div class="hint">按飞牛用户控制「我的歌单」里能看到哪些酷狗歌单。规则保存后按文件修改时间热加载，无需重启。</div>
-<div id="pm-msg" class="msg" style="margin-top:10px"></div>
-<label>飞牛用户</label>
-<select id="pm-user" onchange="pmApplySelectedRule()"><option value="__default__">加载中...</option></select>
-<label>显示模式</label>
-<div class="pm-modes">
-<label><input type="radio" name="pm-mode" value="all" checked onchange="pmUpdateModeUI()"> 全部显示</label>
-<label><input type="radio" name="pm-mode" value="whitelist" onchange="pmUpdateModeUI()"> 白名单</label>
-<label><input type="radio" name="pm-mode" value="blacklist" onchange="pmUpdateModeUI()"> 黑名单</label>
-</div>
-<label>搜索歌单</label>
-<input type="text" id="pm-search" placeholder="输入歌单名筛选" oninput="filterPmPlaylists()">
-<div id="pm-playlist-list" class="pm-list"><div class="pm-empty">加载中...</div></div>
-<div class="hint" id="pm-mode-hint"></div>
-<div class="btns"><button class="btn btn-green" id="btn-save-playlist-map" disabled data-pm-save="1" onclick="savePlaylistMap()">保存显示范围</button><button class="btn btn-primary" onclick="loadPlaylistMap(true)">刷新</button></div>
-<div class="hint">「每日推荐 / 排行榜 / 精选歌单」是虚拟歌单，不参与过滤，已置灰。</div>
-</div>
-<div class="card" data-tab-card="tab-3" hidden>
-<h2>导入歌单到用户收藏</h2>
-<div class="hint">把一张酷狗歌单整张写进指定飞牛用户的在线收藏。重复曲目按酷狗 hash 判重，手工收藏不会被覆盖；单次最多 1000 首，超出请分批导入。</div>
-<div id="of-msg" class="msg" style="margin-top:10px"></div>
-<label>飞牛用户</label>
-<select id="of-user" disabled onchange="ofUpdateButtons()"><option value="">歌单目录加载中...</option></select>
-<label>搜索歌单</label>
-<input type="text" id="of-playlist-search" placeholder="输入歌单名筛选" oninput="ofFilterPlaylists()">
-<label>酷狗歌单</label>
-<select id="of-playlist" disabled onchange="ofUpdateButtons()"><option value="">歌单目录加载中...</option></select>
-<div class="btns"><button class="btn btn-green" id="btn-online-fav-import" disabled="disabled" onclick="importOnlineFavorites()">导入到收藏</button><button class="btn btn-warn" id="btn-online-fav-undo" disabled="disabled" onclick="undoOnlineFavorites()">撤销该次导入</button></div>
-<div class="hint">撤销只删除这张歌单导入的条目；其它歌单来源和手工收藏一条不动。</div>
-</div>
-<div class="card" data-tab-card="tab-2" hidden>
-<h2>登录与配置文件</h2>
-<div class="row"><span class="k">配置文件</span><span class="v" id="env-file" style="word-break:break-all;font-size:12px">探测中...</span></div>
-<div class="hint">登录凭证与所有设置都存这里。<b>它不在应用安装目录内</b>，所以覆盖安装 / 升级扩展都不会把登录态冲掉——早先版本把配置放在安装目录里，升一次级就要重扫一次码，已修。</div>
-<label>在线收藏目录（留空 = 应用数据目录，推荐）</label>
-<input type="text" id="fav_dir" placeholder="留空即可">
-<div class="hint">酷狗在线收藏的本地记录。默认放在应用持久数据目录，不在安装目录内，升级不丢。当前实际位置：<code id="fav-dir-eff">探测中...</code></div>
-<label>搜索超时（秒）</label>
-<input type="text" id="kugou_search_timeout" placeholder="15">
-<label>单曲归档体积上限（字节）</label>
-<input type="text" id="save_max_bytes" placeholder="536870912">
-<label>单曲归档超时（秒）</label>
-<input type="text" id="save_timeout_s" placeholder="300">
-<div class="btns"><button class="btn btn-green" id="btn-save-advanced" disabled onclick="saveAdvancedOpts()">保存进阶设置</button></div>
-<div class="hint">进阶项一般不用改。改完需重启扩展应用生效。</div>
-</div>
+
 <div class="card" data-tab-card="tab-1">
 <h2>KuGou 登录</h2>
 <div class="row"><span class="k">登录状态</span><span class="v"><span class="badge off" id="login-badge">未登录</span></span></div>
 <div class="row" id="login-userid" style="display:none"><span class="k">用户ID</span><span class="v" id="login-userid-val"></span></div>
-<div class="btns"><button class="btn btn-primary" id="btn-login" onclick="showQRLogin()">扫码登录</button><button class="btn btn-danger" id="btn-logout" onclick="doLogout()" style="display:none">退出登录</button></div>
-<div class="hint" id="login-invalid-hint" style="display:none;color:#a03030">登录已失效，请重新扫码</div>
-<div class="qrbox" id="qr-login-container" style="display:none"><div id="qr-image" style="margin-bottom:12px"></div><div id="qr-status">正在生成二维码...</div><div id="qr-timer" style="font-size:12px;color:#999;margin-top:8px"></div></div>
+<div class="btns"><button type="button" class="btn btn-primary" id="btn-login" onclick="showQRLogin()">扫码登录</button><button type="button" class="btn btn-danger" id="btn-logout" onclick="doLogout()" style="display:none">退出登录</button></div>
+<div class="hint" id="login-invalid-hint" style="display:none">登录已失效，请重新扫码</div>
+<div class="qrbox" id="qr-login-container" style="display:none"><div id="qr-image" style="margin-bottom:12px"></div><div id="qr-status">正在生成二维码...</div></div>
+</div>
+
+<div class="card" data-tab-card="tab-2">
+<h2>边播边存</h2>
+<div class="row"><span class="k">功能状态</span><span class="v"><span class="badge off" id="save-badge">未开启</span></span></div>
+<div class="field"><div class="row"><div class="txt"><label for="save_enabled">启用边播边存</label><div class="hint">完整播放后把在线歌曲归档到曲库</div></div><input type="checkbox" id="save_enabled" name="save_enabled" class="switch" role="switch"></div></div>
+</form>
+<div class="field"><label for="save_dir">落盘目录</label><input type="text" id="save_dir" placeholder="留空 = 使用飞牛曲库目录"><div class="hint" id="save-dir-hint">探测中...</div></div>
+<div class="field"><div class="row"><div class="txt"><label for="save_write_tags">写入歌曲信息标签</label><div class="hint">歌名、歌手、专辑等写入音频文件的标签</div></div><input type="checkbox" id="save_write_tags" name="save_write_tags" class="switch" role="switch"></div></div>
+<div class="field"><div class="row"><div class="txt"><label for="save_write_cover">保存封面</label><div class="hint">内嵌封面，并另存同名图片</div></div><input type="checkbox" id="save_write_cover" name="save_write_cover" class="switch" role="switch"></div></div>
+<div class="field"><div class="row"><div class="txt"><label for="save_write_lyric">保存歌词</label><div class="hint">另存同名 .lrc 文件</div></div><input type="checkbox" id="save_write_lyric" name="save_write_lyric" class="switch" role="switch"></div></div>
+<div class="field"><div class="row"><div class="txt"><label for="local_first">优先播放本地文件</label><div class="hint">已存过的歌直接读本地，不再走酷狗 CDN</div></div><input type="checkbox" id="local_first" name="local_first" class="switch" role="switch"></div></div>
+<div class="field"><label for="save_marker_dir">去重索引目录</label><input type="text" id="save_marker_dir" placeholder="留空 = 跟随落盘目录（推荐）"><div class="hint" id="save-marker-hint">探测中...</div></div>
+<div class="btns"><button type="button" class="btn btn-primary" id="btn-save-archive" disabled onclick="saveArchiveOpts()">保存边播边存设置</button></div>
+<details class="more"><summary>归档规则与去重索引说明</summary>
+<p>开启后，<b>完整播放</b>一首在线歌曲（不拖动进度条、不中途切歌）才会归档到曲库，之后可离线播放；拖动或切歌只存了部分字节时不会误存半首歌。</p>
+<p>文件名为「歌手 - 歌名」，已归档过的不会重复保存；先写临时文件再原子替换，避免飞牛扫描到半截文件。</p>
+<p>落盘目录必须位于飞牛共享曲库内（否则飞牛音乐扫不到）；含 <code>..</code> 或经符号链接逃出曲库的路径会被拒绝。</p>
+<p><b>去重索引目录</b>记录「哪首歌已经存过」。留空时自动放到落盘目录下的隐藏目录，跟着曲库走——覆盖安装或升级扩展不会丢索引，也就不会把听过的歌再存一遍成「歌名 (2)」。</p>
+</details>
+</div>
+
+<div class="card" data-tab-card="tab-2" hidden>
+<h2>登录与配置文件</h2>
+<div class="row"><span class="k">配置文件</span><span class="v" id="env-file" style="word-break:break-all;font-size:12px">探测中...</span></div>
+<div class="hint">登录凭证与所有设置都存这里。<b>它不在应用安装目录内</b>，所以覆盖安装 / 升级扩展都不会把登录态冲掉。</div>
+<div class="field" style="margin-top:12px"><label for="fav_dir">在线收藏目录（留空 = 应用数据目录）</label><input type="text" id="fav_dir" placeholder="留空即可"><div class="hint">酷狗在线收藏的本地记录，升级不丢。当前实际位置：<code id="fav-dir-eff">探测中...</code></div></div>
+<div class="field"><label for="kugou_search_timeout">搜索超时（秒）</label><input type="text" id="kugou_search_timeout" placeholder="15"></div>
+<div class="field"><label for="save_max_bytes">单曲归档体积上限（MiB）</label><input type="text" id="save_max_bytes" inputmode="decimal" placeholder="512"><div class="hint">超过这个体积的歌曲不再归档</div></div>
+<div class="field"><label for="save_timeout_s">单曲归档超时（秒）</label><input type="text" id="save_timeout_s" placeholder="300"></div>
+<div class="btns"><button type="button" class="btn btn-primary" id="btn-save-advanced" disabled onclick="saveAdvancedOpts()">保存进阶设置</button></div>
+<div class="hint">进阶项一般不用改。改完需重启扩展应用生效。</div>
+</div>
+
+<div class="card" data-tab-card="tab-3">
+<h2>歌单显示范围</h2>
+<div class="hint">按飞牛用户控制「我的歌单」里能看到哪些酷狗歌单。规则保存后按文件修改时间热加载，无需重启。</div>
+<div id="pm-msg" class="msg" style="margin-top:10px" role="status" aria-live="polite"></div>
+<div class="field" style="margin-top:10px"><label for="pm-user">飞牛用户</label><select id="pm-user" onchange="pmApplySelectedRule()"><option value="__default__">加载中...</option></select></div>
+<div class="field"><span class="lbl" id="pm-mode-label">显示模式</span>
+<div class="pm-modes" role="radiogroup" aria-labelledby="pm-mode-label">
+<label><input type="radio" name="pm-mode" value="all" checked onchange="pmUpdateModeUI()"> 全部显示</label>
+<label><input type="radio" name="pm-mode" value="whitelist" onchange="pmUpdateModeUI()"> 白名单</label>
+<label><input type="radio" name="pm-mode" value="blacklist" onchange="pmUpdateModeUI()"> 黑名单</label>
+</div></div>
+<div class="field"><label for="pm-search">搜索歌单</label><input type="text" id="pm-search" placeholder="输入歌单名筛选" oninput="filterPmPlaylists()"></div>
+<div id="pm-playlist-list" class="pm-list"><div class="pm-empty">加载中...</div></div>
+<div class="hint" id="pm-mode-hint"></div>
+<div class="btns"><button type="button" class="btn btn-primary" id="btn-save-playlist-map" disabled data-pm-save="1" onclick="savePlaylistMap()">保存显示范围</button><button type="button" class="btn btn-secondary" id="btn-refresh-playlist-map" onclick="loadPlaylistCatalog(true)">刷新</button></div>
+<div class="hint">「每日推荐 / 排行榜 / 精选歌单」是虚拟歌单，不参与过滤，已置灰。</div>
+</div>
+
+<div class="card" data-tab-card="tab-3" hidden>
+<h2>导入歌单到用户收藏</h2>
+<div class="hint">把一张酷狗歌单整张写进指定飞牛用户的在线收藏。重复曲目按酷狗 hash 判重（已在收藏里的会跳过），手工收藏不会被覆盖；单次最多 1000 首，超出请分批导入。</div>
+<div id="of-msg" class="msg" style="margin-top:10px" role="status" aria-live="polite"></div>
+<div class="field" style="margin-top:10px"><label for="of-user">飞牛用户</label><select id="of-user" disabled onchange="ofUpdateButtons()"><option value="">歌单目录加载中...</option></select></div>
+<div class="field"><label for="of-playlist-search">搜索歌单</label><input type="text" id="of-playlist-search" placeholder="输入歌单名筛选" oninput="ofFilterPlaylists()"></div>
+<div class="field"><label for="of-playlist">酷狗歌单</label><select id="of-playlist" disabled onchange="ofUpdateButtons()"><option value="">歌单目录加载中...</option></select></div>
+<div class="btns"><button type="button" class="btn btn-primary" id="btn-online-fav-import" disabled="disabled" onclick="importOnlineFavorites()">导入到收藏</button><button type="button" class="btn btn-secondary" id="btn-online-fav-undo" disabled="disabled" onclick="undoOnlineFavorites()">撤销该次导入</button></div>
+<div class="hint">撤销只删除这张歌单导入的条目；其它歌单来源和手工收藏一条不动。</div>
 </div>
 </div>
 <script>
 const API=location.pathname.replace(/\/$/,'');
-let qrPollTimer=null, qrExpireTimer=null;
+// 顶栏图标：src 是 /ICON.PNG，由打包流程在构建时替换成同一个文件的内嵌 data-URI
+// （tools/embed_settings_icon.py）。扩展服务只挂设置页本身、没有静态文件路由，
+// 所以未注入时文件取不到 —— 用内联 SVG 兜底，避免碎图。
+const BRAND_FALLBACK_ICON="data:image/svg+xml,"+encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='#0b63e5'/><path d='M26 46V22l18-4v24' stroke='white' stroke-width='4.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='22' cy='46' r='5.2' fill='white'/><circle cx='40' cy='42' r='5.2' fill='white'/></svg>");
+function initBrandIcon(){var img=document.getElementById('brand-icon');if(img)img.addEventListener('error',function(){if(img.src.indexOf('data:')!==0)img.src=BRAND_FALLBACK_ICON;});}
+let qrPollTimer=null, qrExpireTimer=null, qrPollKey=null;
 let SETTINGS_TAB_KEY='fnmusic_settings_tab';
 function settingsTabFromHash(){var m=/^#(tab-[123])$/.exec(location.hash);return m?m[1]:'';}
 function settingsStoredTab(){try{var t=localStorage.getItem(SETTINGS_TAB_KEY);return /^tab-[123]$/.test(t||'')?t:'';}catch(e){return '';}}
@@ -163,6 +245,19 @@ async function jget(path){const r=await fetch(API+path);return await r.json();}
 async function post(path,body,retries){retries=retries==null?2:retries;let lastErr;for(let i=0;i<=retries;i++){try{const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''});const ct=(r.headers.get('content-type')||'').toLowerCase();if(ct.indexOf('json')>=0){return await r.json();}if(!r.ok){let detail='';try{const t=await r.text();detail=t?` (${t})`:'';}catch(e){}const err=new Error('HTTP '+r.status+detail);lastErr=err;if(i<retries){await new Promise(rs=>setTimeout(rs,700));continue;}throw err;}return await r.json();}catch(e){lastErr=e;if(i<retries){await new Promise(rs=>setTimeout(rs,700));continue;}throw e;}}}
 async function postJson(path,body){const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:body});const ct=(r.headers.get('content-type')||'').toLowerCase();if(ct.indexOf('json')>=0)return await r.json();const t=await r.text();throw new Error('HTTP '+r.status+(t?': '+t:''));}
 async function deleteJson(path,body){const r=await fetch(API+path,{method:'DELETE',headers:{'Content-Type':'application/json'},body:body});const ct=(r.headers.get('content-type')||'').toLowerCase();if(ct.indexOf('json')>=0)return await r.json();const t=await r.text();throw new Error('HTTP '+r.status+(t?': '+t:''));}
+// ==== 布尔项：checkbox 就是唯一真相，不再有隐藏 select / 假开关 / 轮询同步 ====
+// 六个键名与后端 `if "<key>" in form` 一一对应，键名一个字都不能变；
+// 纯 CSS 开关没有 DOM value（固定是 "on"/""），提交前由 checkboxForm() 归一成 "1"/"0"。
+const BOOL_FIELDS=['kugou_enabled','save_enabled','save_write_tags','save_write_cover','save_write_lyric','local_first'];
+// _settings_payload() 现在返回真布尔，但 .env 提交侧是 "1"/"0"；用 === 三态判断，
+// 切到任一语义都正确。写成 !! 的话 "0" 会被当成 true —— 保存一次把关着的项全打开。
+function isOn(v){return v===true||v===1||v==="1";}
+function setSwitchState(id,on){var el=document.getElementById(id);if(el)el.checked=!!on;}
+// checkbox 的 DOM 值固定是 "on"/""，提交前显式归一成后端认的 "1"/"0"，键名原样保留
+function checkboxForm(){return Array.prototype.slice.call(arguments).map(function(id){var el=document.getElementById(id);return encodeURIComponent(id)+'='+(el&&el.checked?'1':'0');});}
+// MiB ↔ 字节：只在渲染与提交两处换算，不轮询改输入框
+function mibToBytes(mib){var n=parseFloat(mib);return isFinite(n)&&n>0?String(Math.round(n*1048576)):'';}
+function bytesToMiB(b){var n=Number(b);if(!isFinite(n)||n<=0)return '';var v=n/1048576;return Math.round(v)===v?String(Math.round(v)):v.toFixed(1);}
 let _pmCatalog=null;
 function pmShow(t,m){var e=document.getElementById('pm-msg');e.className='msg '+t;e.textContent=m;}
 function pmSelected(){const sel=document.getElementById('pm-user');if(sel.value==='__default__')return {name:'',rule:(_pmCatalog&&_pmCatalog.default)||{mode:'all',ids:[]}};const m=/^user:(\d+)$/.exec(sel.value);if(!m||!_pmCatalog||!_pmCatalog.users)return {name:'',rule:{mode:'all',ids:[]}};return _pmCatalog.users[Number(m[1])]||{name:'',rule:{mode:'all',ids:[]}};}
@@ -178,31 +273,35 @@ function ofSetCatalogReady(on){['of-user','of-playlist'].forEach(function(id){va
 function ofUpdateButtons(){var u=document.getElementById('of-user'),p=document.getElementById('of-playlist');var ok=!!(u&&p&&u.value&&p.value);['btn-online-fav-import','btn-online-fav-undo'].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=!ok;});}
 function ofRenderPlaylistOptions(){var sel=document.getElementById('of-playlist');var old=sel.value;var q=(document.getElementById('of-playlist-search').value||'').trim().toLowerCase();var rows=_ofPlaylists.filter(function(p){return !q||String(p.name||'').toLowerCase().indexOf(q)>=0;});sel.innerHTML='';if(!rows.length){var e=document.createElement('option');e.value='';e.textContent=_ofPlaylists.length?'没有匹配的歌单':'当前账号没有可导入的歌单';sel.appendChild(e);}else{rows.forEach(function(p){var o=document.createElement('option');o.value=String(p.id);o.textContent=(p.name||('歌单 '+p.id))+'（'+(Number(p.track_count)||0)+' 首）';sel.appendChild(o);});if(old&&rows.some(function(p){return String(p.id)===old;}))sel.value=old;}ofUpdateButtons();}
 function ofFilterPlaylists(){ofRenderPlaylistOptions();}
-function renderOnlineFavoriteSelectors(d){var users=(d&&d.users)||[];var counts={};users.forEach(function(u){if(u.name)counts[u.name]=(counts[u.name]||0)+1;});var sel=document.getElementById('of-user');var old=sel.value;sel.innerHTML='';var usable=users.filter(function(u){return u.name&&counts[u.name]===1;});if(!usable.length){var empty=document.createElement('option');empty.value='';empty.textContent='没有唯一用户名的飞牛用户';sel.appendChild(empty);}else{usable.forEach(function(u){var o=document.createElement('option');o.value=u.name;o.textContent=u.name+' ['+(u.guid_short||'')+']';sel.appendChild(o);});if(old&&usable.some(function(u){return u.name===old;}))sel.value=old;}_ofPlaylists=((d&&d.playlists)||[]).filter(function(p){return !p.is_feed;});ofRenderPlaylistOptions();ofSetCatalogReady(usable.length>0&&_ofPlaylists.length>0);}
+function renderOnlineFavSelectors(d){var users=(d&&d.users)||[];var counts={};users.forEach(function(u){if(u.name)counts[u.name]=(counts[u.name]||0)+1;});var sel=document.getElementById('of-user');var old=sel.value;sel.innerHTML='';var usable=users.filter(function(u){return u.name&&counts[u.name]===1;});if(!usable.length){var empty=document.createElement('option');empty.value='';empty.textContent='没有唯一用户名的飞牛用户';sel.appendChild(empty);}else{usable.forEach(function(u){var o=document.createElement('option');o.value=u.name;o.textContent=u.name+' ['+(u.guid_short||'')+']';sel.appendChild(o);});if(old&&usable.some(function(u){return u.name===old;}))sel.value=old;}_ofPlaylists=((d&&d.playlists)||[]).filter(function(p){return !p.is_feed;});ofRenderPlaylistOptions();ofSetCatalogReady(usable.length>0&&_ofPlaylists.length>0);}
 function resetOnlineFavoriteSelectors(message){_ofPlaylists=[];document.getElementById('of-user').innerHTML='<option value="">无法读取</option>';document.getElementById('of-playlist').innerHTML='<option value="">无法读取</option>';ofSetCatalogReady(false);ofShow('err',message||'歌单目录读取失败');}
-async function importOnlineFavorites(){var u=document.getElementById('of-user').value,p=document.getElementById('of-playlist').value;if(!u||!p){ofShow('err','请先选择用户和歌单');return;}ofSetCatalogReady(false);ofShow('','正在导入...');try{var d=await postJson('/_ext/online_favorites/import',JSON.stringify({user_key:u,playlist_id:p,limit:1000}));if(d.status!=='ok')throw new Error(d.message||d.code||'导入失败');ofShow('ok','已导入 '+(Number(d.imported)||0)+'／跳过 '+(Number(d.skipped)||0)+'／失败 '+(Number(d.failed)||0));}catch(e){ofShow('err','导入失败：'+e.message);}finally{ofSetCatalogReady(_ofPlaylists.length>0&&!!document.getElementById('of-user').options.length&&!!document.getElementById('of-user').value);ofUpdateButtons();}}
-async function undoOnlineFavorites(){var u=document.getElementById('of-user').value,p=document.getElementById('of-playlist').value;if(!u||!p){ofShow('err','请先选择用户和歌单');return;}ofSetCatalogReady(false);ofShow('','正在撤销...');try{var d=await deleteJson('/_ext/online_favorites/import',JSON.stringify({user_key:u,playlist_id:p}));if(d.status!=='ok')throw new Error(d.message||d.code||'撤销失败');ofShow('ok','已撤销 '+(Number(d.removed)||0)+' 条');}catch(e){ofShow('err','撤销失败：'+e.message);}finally{ofSetCatalogReady(_ofPlaylists.length>0&&!!document.getElementById('of-user').options.length&&!!document.getElementById('of-user').value);ofUpdateButtons();}}
-async function loadPlaylistMap(force){const btn=document.getElementById('btn-save-playlist-map');btn.disabled=true;try{const d=await jget('/_ext/playlist_map/catalog'+(force?'?t='+Date.now():''));if(d.status!=='ok')throw new Error(d.message||d.code||'读取失败');_pmCatalog=d;const sel=document.getElementById('pm-user');const old=sel.value;sel.innerHTML='';const def=document.createElement('option');def.value='__default__';def.textContent='默认规则（未匹配用户）';sel.appendChild(def);(d.users||[]).forEach(function(u,i){const o=document.createElement('option');o.value='user:'+i;o.textContent=(u.name||'(未命名用户)')+' ['+u.guid_short+']';o.disabled=!u.name;sel.appendChild(o);});if(old&&Array.prototype.some.call(sel.options,function(o){return o.value===old;}))sel.value=old;renderPmPlaylists(d.playlists);pmApplySelectedRule();renderOnlineFavoriteSelectors(d);const m=document.getElementById('pm-msg');if(m.className.indexOf('err')>=0)pmShow('','');btn.disabled=false;}catch(e){_pmCatalog=null;document.getElementById('pm-user').innerHTML='<option value="__default__">无法读取</option>';document.getElementById('pm-playlist-list').innerHTML='';btn.disabled=true;pmShow('err','读取歌单目录失败：'+e.message);resetOnlineFavoriteSelectors('歌单目录读取失败：'+e.message);}}
-async function savePlaylistMap(){if(!_pmCatalog){pmShow('err','歌单目录尚未加载，请先刷新');return;}const entry=pmSelected();const sel=document.getElementById('pm-user');const mode=pmSelectedMode();const ids=[];if(mode!=='all')document.querySelectorAll('#pm-playlist-list input[type=checkbox]:checked').forEach(function(cb){if(cb.value)ids.push(cb.value);});if(mode==='whitelist'&&!ids.length){pmShow('err','白名单至少选择一张歌单');return;}let payload;if(sel.value==='__default__'){payload={default:{mode:mode,ids:ids}};}else{if(!entry.name){pmShow('err','该用户没有可唯一识别的用户名，请改用完整 guid 调用接口');return;}payload={user_key:entry.name,mode:mode,ids:ids};}try{const d=await postJson('/_ext/playlist_map',JSON.stringify(payload));if(d.status==='ok'){pmShow('ok',d.message||'已生效（无需重启）');await loadPlaylistMap(true);}else{pmShow('err',d.message||'保存失败');}}catch(e){pmShow('err','保存失败：'+e.message);}}
-async function loadHealth(){try{const d=await jget('/_ext/healthz');const b=document.getElementById('health-badge');b.className='badge '+(d.ok?'on':'off');b.textContent=d.ok?'正常':'异常';document.getElementById('upstream').textContent=d.upstream||'unknown';document.getElementById('kugou').textContent=d.kugou||'unknown';}catch(e){}}
+var _ofBusy=false;
+function ofSetBusy(busy){_ofBusy=busy;var a=document.getElementById('btn-online-fav-import'),b=document.getElementById('btn-online-fav-undo');if(a)a.disabled=busy;if(b)b.disabled=busy;}
+async function importOnlineFavorites(){var u=document.getElementById('of-user').value,p=document.getElementById('of-playlist').value;if(!u||!p){ofShow('err','请先选择用户和歌单');return;}if(_ofBusy){ofShow('','上一次操作还在进行，请稍候');return;}ofSetBusy(true);ofShow('','正在导入...');try{var d=await postJson('/_ext/online_favorites/import',JSON.stringify({user_key:u,playlist_id:p,limit:1000}));if(d.status!=='ok')throw new Error(d.message||d.code||'导入失败');ofShow('ok','新增 '+Number(d.imported||0)+' 首／跳过 '+Number(d.skipped||0)+' 首（已在收藏里）／失败 '+Number(d.failed||0)+' 首');}catch(e){ofShow('err','导入失败：'+e.message);}finally{ofSetBusy(false);ofSetCatalogReady(_ofPlaylists.length>0&&!!document.getElementById('of-user').options.length&&!!document.getElementById('of-user').value);ofUpdateButtons();}}
+async function undoOnlineFavorites(){var u=document.getElementById('of-user').value,p=document.getElementById('of-playlist').value;if(!u||!p){ofShow('err','请先选择用户和歌单');return;}if(_ofBusy){ofShow('','上一次操作还在进行，请稍候');return;}ofSetBusy(true);ofShow('','正在撤销...');try{var d=await deleteJson('/_ext/online_favorites/import',JSON.stringify({user_key:u,playlist_id:p}));if(d.status!=='ok')throw new Error(d.message||d.code||'撤销失败');ofShow('ok','已撤销 '+(Number(d.removed)||0)+' 条');}catch(e){ofShow('err','撤销失败：'+e.message);}finally{ofSetBusy(false);ofSetCatalogReady(_ofPlaylists.length>0&&!!document.getElementById('of-user').options.length&&!!document.getElementById('of-user').value);ofUpdateButtons();}}
+// 歌单目录只请求一次：拿到的 d 交给「显示范围」与「导入收藏」两个面板各渲染一次。
+// 拆成两次 fetch 会多打一次上游，且两个面板可能拿到不一致的数据。
+async function fetchPlaylistCatalog(force){const d=await jget('/_ext/playlist_map/catalog'+(force?'?t='+Date.now():''));if(d.status!=='ok')throw new Error(d.message||d.code||'读取失败');return d;}
+function renderPmCatalog(d){_pmCatalog=d;const sel=document.getElementById('pm-user');const old=sel.value;sel.innerHTML='';const def=document.createElement('option');def.value='__default__';def.textContent='默认规则（未匹配用户）';sel.appendChild(def);(d.users||[]).forEach(function(u,i){const o=document.createElement('option');o.value='user:'+i;o.textContent=(u.name||'(未命名用户)')+' ['+u.guid_short+']';o.disabled=!u.name;sel.appendChild(o);});if(old&&Array.prototype.some.call(sel.options,function(o){return o.value===old;}))sel.value=old;renderPmPlaylists(d.playlists);pmApplySelectedRule();}
+function renderPlaylistCatalogError(e){_pmCatalog=null;document.getElementById('pm-user').innerHTML='<option value="__default__">无法读取</option>';document.getElementById('pm-playlist-list').innerHTML='';document.getElementById('btn-save-playlist-map').disabled=true;pmShow('err','读取歌单目录失败：'+e.message);resetOnlineFavoriteSelectors('歌单目录读取失败：'+e.message);}
+async function loadPlaylistCatalog(force){const btn=document.getElementById('btn-save-playlist-map');btn.disabled=true;try{const d=await fetchPlaylistCatalog(force);renderPmCatalog(d);const m=document.getElementById('pm-msg');if(m.className.indexOf('err')>=0)pmShow('','');btn.disabled=false;return d;}catch(e){renderPlaylistCatalogError(e);return null;}}
+async function savePlaylistMap(){if(!_pmCatalog){pmShow('err','歌单目录尚未加载，请先刷新');return;}const entry=pmSelected();const sel=document.getElementById('pm-user');const mode=pmSelectedMode();const ids=[];if(mode!=='all')document.querySelectorAll('#pm-playlist-list input[type=checkbox]:checked').forEach(function(cb){if(cb.value)ids.push(cb.value);});if(mode==='whitelist'&&!ids.length){pmShow('err','白名单至少选择一张歌单');return;}let payload;if(sel.value==='__default__'){payload={default:{mode:mode,ids:ids}};}else{if(!entry.name){pmShow('err','该用户没有可唯一识别的用户名，请改用完整 guid 调用接口');return;}payload={user_key:entry.name,mode:mode,ids:ids};}try{const d=await postJson('/_ext/playlist_map',JSON.stringify(payload));if(d.status==='ok'){pmShow('ok',d.message||'已生效（无需重启）');await loadPlaylistCatalog(true);}else{pmShow('err',d.message||'保存失败');}}catch(e){pmShow('err','保存失败：'+e.message);}}
+async function loadHealth(){try{const d=await jget('/_ext/healthz');const b=document.getElementById('health-badge');b.className='badge '+(d.ok?'on':'off');b.textContent=d.ok?'正常':'异常';const up=document.getElementById('upstream');up.className='badge '+(d.upstream==='ok'?'on':'off');up.textContent=d.upstream||'未知';const kg=document.getElementById('kugou');kg.className='badge '+(d.kugou==='ok'?'on':(d.kugou==='disabled'?'warn':'off'));kg.textContent=d.kugou==='ok'?'正常':(d.kugou==='disabled'?'已关闭':(d.kugou||'未知'));}catch(e){}}
 let _settingsP=null;
 // /_ext/settings 一次请求、两个渲染函数共用：历史实现 loadSettings 与 loadSaveOpts
 // 各请求一遍（返回的是**同一份**数据），白白多打一次上游探测 + 多占一个连接。
-// 用 in-flight Promise 去重：并发调用只会真的发一次。
+// 用 in-flight Promise 去重：并发调用只会真的发一次（共享同一个 Promise，不缓存结果）。
 function fetchSettings(force){if(force||!_settingsP){_settingsP=jget('/_ext/settings').catch(e=>{_settingsP=null;return null;});}return _settingsP;}
 // 设置还没读回来之前保存按钮一律置灰（P-10 的第二道保险）：
 // 否则用户在输入框还是空的时候点保存，提交的是空 kugou_url。
 function setSaveEnabled(on){['btn-save-main','btn-save-archive','btn-save-advanced'].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=!on;});}
-function renderSettings(d){document.getElementById('kugou_url').value=d.kugou_url||'http://127.0.0.1:8899';document.getElementById('kugou_quality').value=d.kugou_quality||'high';document.getElementById('kugou_enabled').value=d.kugou_enabled?'1':'0';}
+function renderSettings(d){document.getElementById('kugou_url').value=d.kugou_url||'http://127.0.0.1:8899';document.getElementById('kugou_quality').value=d.kugou_quality||'high';setSwitchState('kugou_enabled',isOn(d.kugou_enabled));}
 async function loadSettings(){const d=await fetchSettings();if(d)renderSettings(d);}
 function renderSaveOpts(d){
 const b=document.getElementById('save-badge');
-if(d.save_enabled){b.className='badge on';b.textContent='已开启';}else{b.className='badge off';b.textContent='未开启';}
-document.getElementById('save_enabled').value=d.save_enabled?'1':'0';
+if(isOn(d.save_enabled)){b.className='badge on';b.textContent='已开启';}else{b.className='badge off';b.textContent='未开启';}
+BOOL_FIELDS.forEach(function(id){if(id!=='kugou_enabled')setSwitchState(id,isOn(d[id]));});
 document.getElementById('save_dir').value=d.save_dir||'';
-document.getElementById('save_write_tags').value=d.save_write_tags?'1':'0';document.getElementById('local_first').value=d.local_first?'1':'0';
-document.getElementById('save_write_cover').value=d.save_write_cover?'1':'0';
-document.getElementById('save_write_lyric').value=d.save_write_lyric?'1':'0';
 document.getElementById('save_marker_dir').value=d.save_marker_dir||'';
 const roots=(d.save_dir_roots&&d.save_dir_roots.length)?d.save_dir_roots.join('、'):'（未探测到）';
 const eff=d.save_dir||d.save_dir_effective||'';
@@ -213,19 +312,28 @@ document.getElementById('env-file').textContent=d.env_file||'未知';
 document.getElementById('fav_dir').value=d.fav_dir||'';
 document.getElementById('fav-dir-eff').textContent=d.fav_dir_effective||'未知';
 document.getElementById('kugou_search_timeout').value=(d.kugou_search_timeout===undefined?'':d.kugou_search_timeout);
-document.getElementById('save_max_bytes').value=(d.save_max_bytes===undefined?'':d.save_max_bytes);
+document.getElementById('save_max_bytes').value=bytesToMiB(d.save_max_bytes);
 document.getElementById('save_timeout_s').value=(d.save_timeout_s===undefined?'':d.save_timeout_s);
 }
 async function loadSaveOpts(){const d=await fetchSettings();if(d)renderSaveOpts(d);}
 async function refreshSettings(){const d=await fetchSettings(true);if(d){renderSettings(d);renderSaveOpts(d);setSaveEnabled(true);}else{setSaveEnabled(false);document.getElementById('save-dir-hint').textContent='读取设置失败，请点刷新重试';}}
-async function saveSaveOpts(){try{const qs=['save_enabled='+document.getElementById('save_enabled').value,'save_dir='+encodeURIComponent(document.getElementById('save_dir').value.trim()),'save_marker_dir='+encodeURIComponent(document.getElementById('save_marker_dir').value.trim()),'save_write_tags='+document.getElementById('save_write_tags').value,'save_write_cover='+document.getElementById('save_write_cover').value,'save_write_lyric='+document.getElementById('save_write_lyric').value,'local_first='+document.getElementById('local_first').value].join('&');const d=await post('/_ext/settings', qs);show(d.status==='ok'?'ok':'err',d.message||'已保存');setTimeout(loadAll,800);}catch(e){show('err','保存失败：'+e.message);}}
-async function saveAdvancedOpts(){try{const v=(id)=>document.getElementById(id).value.trim();const qs=['fav_dir='+encodeURIComponent(v('fav_dir')),'kugou_search_timeout='+encodeURIComponent(v('kugou_search_timeout')),'save_max_bytes='+encodeURIComponent(v('save_max_bytes')),'save_timeout_s='+encodeURIComponent(v('save_timeout_s'))].join('&');const d=await post('/_ext/settings', qs);show(d.status==='ok'?'ok':'err',d.message||'已保存');setTimeout(loadAll,800);}catch(e){show('err','保存失败：'+e.message);}}
 async function loadLogin(){try{const d=await jget('/_ext/login/status');const b=document.getElementById('login-badge');const hint=document.getElementById('login-invalid-hint');const uid=document.getElementById('login-userid');const ulv=document.getElementById('login-userid-val');const bl=document.getElementById('btn-login');const bo=document.getElementById('btn-logout');if(d.status==='logged_in'){b.className='badge on';b.textContent='已登录';uid.style.display='flex';ulv.textContent=d.userid||'';bl.style.display='none';bo.style.display='inline-block';hint.style.display='none';}else if(d.status==='token_invalid'){b.className='badge warn';b.textContent='登录已失效';uid.style.display='flex';ulv.textContent=d.userid||'';bl.style.display='inline-block';bo.style.display='inline-block';hint.style.display='block';}else{b.className='badge off';b.textContent='未登录';uid.style.display='none';bl.style.display='inline-block';bo.style.display='none';hint.style.display='none';}}catch(e){}}
-async function loadAll(){hideMsg();await Promise.all([loadHealth(),refreshSettings(),loadLogin(),loadPlaylistMap(false)]);}
-async function saveSettings(){try{const qs=['kugou_url='+encodeURIComponent(document.getElementById('kugou_url').value.trim()),'kugou_quality='+encodeURIComponent(document.getElementById('kugou_quality').value),'kugou_enabled='+encodeURIComponent(document.getElementById('kugou_enabled').value)].join('&');const d=await post('/_ext/settings', qs);show(d.status==='ok'?'ok':'err',d.message||'已保存');setTimeout(loadAll,800);}catch(e){show('err','保存失败：'+e.message);}}
-async function showQRLogin(){document.getElementById('qr-login-container').style.display='block';document.getElementById('qr-image').innerHTML='';document.getElementById('qr-status').textContent='正在生成二维码...';try{const d=await jget('/_ext/login/qr/create');if(d.status==='ok'){document.getElementById('qr-image').innerHTML='<img src="'+d.qrCode+'" style="width:220px;height:220px;border-radius:8px" alt="登录二维码">';document.getElementById('qr-status').textContent='请使用酷狗音乐 APP 扫码';startPoll(d.key);qrExpireTimer=setTimeout(()=>{document.getElementById('qr-status').textContent='二维码可能已过期，请重新生成';},120000);}else{document.getElementById('qr-status').textContent='生成失败：'+(d.message||d.status);}}catch(e){document.getElementById('qr-status').textContent='请求失败：'+e.message;}}
-function startPoll(key){if(qrPollTimer)clearInterval(qrPollTimer);qrPollTimer=setInterval(async()=>{try{const d=await jget('/_ext/login/qr/check?key='+encodeURIComponent(key));if(d.status==='authenticated'){clearInterval(qrPollTimer);if(qrExpireTimer)clearTimeout(qrExpireTimer);document.getElementById('qr-status').textContent='登录成功！'+(d.nickname?' ('+d.nickname+')':'');document.getElementById('qr-status').style.color='#27ae60';setTimeout(loadAll,800);}else if(d.status==='scanned'){document.getElementById('qr-status').textContent='已扫码，请在酷狗音乐确认登录';}else if(d.status==='expired'){clearInterval(qrPollTimer);document.getElementById('qr-status').textContent='二维码已过期，请重新生成';}}catch(e){}},2000);}
+async function loadAll(){hideMsg();await Promise.all([loadHealth(),refreshSettings(),loadLogin(),loadPlaylistCatalog(false).then(function(d){renderOnlineFavSelectors(d);})]);}
+// 三处保存共用：置灰按钮 → 发 POST → 显示后端人话 → 成功后回读（失败保留用户输入）
+async function savePatch(send,btnId){const btn=document.getElementById(btnId);if(btn)btn.disabled=true;try{const d=await send();show(d.status==='ok'?'ok':'err',d.message||'已保存');if(d.status==='ok')setTimeout(function(){if(!document.getElementById('msg').classList.contains('err'))loadAll();},800);}catch(e){show('err','保存失败：'+e.message);}finally{if(btn)btn.disabled=false;}}
+async function saveMainOpts(){const qs=['kugou_url='+encodeURIComponent(document.getElementById('kugou_url').value.trim()),'kugou_quality='+encodeURIComponent(document.getElementById('kugou_quality').value)].concat(checkboxForm('kugou_enabled')).join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-main');}
+async function saveArchiveOpts(){const v=(id)=>encodeURIComponent(document.getElementById(id).value.trim());const qs=['save_dir='+v('save_dir'),'save_marker_dir='+v('save_marker_dir')].concat(checkboxForm('save_enabled','save_write_tags','save_write_cover','save_write_lyric','local_first')).join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-archive');}
+async function saveAdvancedOpts(){const v=(id)=>encodeURIComponent(document.getElementById(id).value.trim());const mib=document.getElementById('save_max_bytes').value;const mibQs=mibToBytes(mib);if(mib&&!mibQs){show('err','体积上限请填正数（单位 MiB）');return;}const qs=['fav_dir='+v('fav_dir'),'kugou_search_timeout='+v('kugou_search_timeout'),'save_max_bytes='+encodeURIComponent(mibQs),'save_timeout_s='+v('save_timeout_s')].join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-advanced');}
+async function showQRLogin(){document.getElementById('qr-login-container').style.display='block';document.getElementById('qr-image').innerHTML='';const st=document.getElementById('qr-status');st.textContent='正在生成二维码...';try{const d=await jget('/_ext/login/qr/create');if(d.status==='ok'){document.getElementById('qr-image').innerHTML='<img src="'+d.qrCode+'" width="220" height="220" alt="登录二维码">';st.textContent='请使用酷狗音乐 APP 扫码';startPoll(d.key);}else{st.textContent='生成失败：'+(d.message||d.status);}}catch(e){st.textContent='请求失败：'+e.message;}}
+function stopPoll(){qrPollKey=null;if(qrPollTimer)clearTimeout(qrPollTimer);qrPollTimer=null;}
+function pollQR(){if(qrPollKey===null)return;if(document.hidden){qrPollTimer=null;return;}const key=qrPollKey;qrPollTimer=setTimeout(async function(){if(qrPollKey!==key)return;try{const d=await jget('/_ext/login/qr/check?key='+encodeURIComponent(key));if(qrPollKey!==key)return;if(d.status==='authenticated'){stopPoll();if(qrExpireTimer)clearTimeout(qrExpireTimer);const st=document.getElementById('qr-status');st.textContent='登录成功！'+(d.nickname?' ('+d.nickname+')':'');st.style.color='#1d7a3d';setTimeout(loadAll,800);}else if(d.status==='scanned'){document.getElementById('qr-status').textContent='已扫码，请在酷狗音乐确认登录';}else if(d.status==='expired'){stopPoll();document.getElementById('qr-status').textContent='二维码已过期，请重新生成';}}catch(e){}pollQR();},2000);}
+function onVisibilityChange(){if(!document.hidden&&qrPollKey!==null)pollQR();}
+// 扫码轮询：页面在后台时不轮询，切回前台用同一个 key 续上；
+// 二维码 120s 过期定时器由 startPoll 负责，语义与之前一致（只在生成成功时启动）。
+function startPoll(key){if(qrExpireTimer)clearTimeout(qrExpireTimer);qrExpireTimer=setTimeout(function(){document.getElementById('qr-status').textContent='二维码可能已过期，请重新生成';},120000);qrPollKey=key;if(qrPollTimer)clearTimeout(qrPollTimer);pollQR();}
+document.addEventListener('visibilitychange',onVisibilityChange);
 async function doLogout(){if(!confirm('确定退出 KuGou 登录？'))return;try{const d=await post('/_ext/login/logout');show(d.status==='ok'?'ok':'err',d.message||'已退出');loadLogin();}catch(e){show('err','退出失败：'+e.message);}}
+initBrandIcon();
 initSettingsTabs();
 loadAll();
 </script>

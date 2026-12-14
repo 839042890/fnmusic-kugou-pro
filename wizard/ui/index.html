@@ -13,32 +13,55 @@ Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>飞牛音乐酷狗增强配置</title>
 <style>
+/* 与 app/web/settings.html 共用同一套品牌变量：品牌色统一成图标的蓝。
+   改动这两个文件时保持变量名/取值一致（tests/test_settings_post.py 只锁设置页，
+   这里靠人守）。 */
+:root{
+  --brand:#0b63e5;--brand-deep:#0a54c4;--brand-soft:#e8f1fe;
+  --bg:#f4f6fa;--card:#fff;--border:#e3e8ef;--text:#1c2430;--text-2:#4b5563;--text-3:#6b7280;
+  --input-bg:#fff;--input-border:#d5dbe3;--check-bg:#f6f8fc;
+  --ok-bg:#e7f6ec;--ok-fg:#1d7a3d;--off-bg:#fdecec;--off-fg:#b42318;
+  --shadow:0 4px 20px rgba(16,24,40,.08);--focus:0 0 0 3px rgba(11,99,229,.18);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --brand:#3b82f6;--brand-deep:#2563eb;--brand-soft:#172b4d;
+    --bg:#0e1116;--card:#151a21;--border:#262d37;--text:#e6e9ee;--text-2:#c2c8d1;--text-3:#9aa3af;
+    --input-bg:#0f1319;--input-border:#303845;--check-bg:#1b212a;
+    --ok-bg:#0f2a1a;--ok-fg:#6ee39b;--off-bg:#2d1518;--off-fg:#ff8a80;
+    --shadow:0 4px 20px rgba(0,0,0,.45);--focus:0 0 0 3px rgba(59,130,246,.35);
+  }
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f6f8;min-height:100vh;padding:24px}
-.card{max-width:640px;margin:24px auto;background:#fff;border-radius:12px;padding:32px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
-h2{font-size:20px;color:#1f2937;margin-bottom:8px;display:flex;align-items:center;gap:8px}
-.sub{color:#6b7280;font-size:13px;margin-bottom:24px;line-height:1.6}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:24px}
+.card{max-width:640px;margin:24px auto;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:32px;box-shadow:var(--shadow)}
+h2{font-size:20px;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.brand-icon{width:36px;height:36px;border-radius:9px;object-fit:cover}
+.sub{color:var(--text-3);font-size:13px;margin-bottom:24px;line-height:1.6}
 .field{margin-bottom:18px}
-label{display:block;font-size:13px;color:#374151;margin-bottom:6px;font-weight:500}
-.hint{color:#9ca3af;font-size:12px;margin-top:4px;line-height:1.5}
-input,select{width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;outline:none;transition:border-color .15s}
-input:focus,select:focus{border-color:#007aff;box-shadow:0 0 0 3px rgba(0,122,255,.12)}
+label{display:block;font-size:13px;color:var(--text-2);margin-bottom:6px;font-weight:500}
+.hint{color:var(--text-3);font-size:12px;margin-top:4px;line-height:1.5}
+input,select{width:100%;padding:10px 12px;background:var(--input-bg);color:var(--text);border:1px solid var(--input-border);border-radius:8px;font-size:14px;outline:none;transition:border-color .15s}
+input:focus,select:focus{border-color:var(--brand);box-shadow:var(--focus)}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.check{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f9fafb;border-radius:6px;cursor:pointer;font-size:13px}
-.check input{width:auto}
+.check{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--check-bg);border-radius:8px;cursor:pointer;font-size:13px}
+.check input{width:auto;accent-color:var(--brand)}
 .actions{display:flex;gap:12px;margin-top:24px}
-.btn{flex:1;padding:12px;border:0;border-radius:6px;font-size:14px;font-weight:500;cursor:pointer;transition:opacity .15s}
-.btn-primary{background:#007aff;color:#fff}
-.btn-ghost{background:#f3f4f6;color:#374151}
+.btn{flex:1;padding:12px;border:1px solid transparent;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.btn-primary{background:var(--brand);color:#fff}
+.btn-primary:hover:not(:disabled){background:var(--brand-deep)}
+.btn-ghost{background:transparent;color:var(--brand);border-color:var(--brand)}
+.btn-ghost:hover:not(:disabled){background:var(--brand-soft)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.result{padding:14px 16px;border-radius:6px;margin-bottom:16px;display:none}
-.result.ok{background:#ecfdf5;border:1px solid #10b981;color:#065f46}
-.result.err{background:#fef2f2;border:1px solid #ef4444;color:#991b1b}
+.result{padding:14px 16px;border-radius:10px;margin-bottom:16px;display:none}
+.result.ok{background:var(--ok-bg);border:1px solid var(--ok-fg);color:var(--ok-fg)}
+.result.err{background:var(--off-bg);border:1px solid var(--off-fg);color:var(--off-fg)}
+@media (max-width:480px){body{padding:12px}.card{padding:20px}.row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="card">
-<h2>🎵 飞牛音乐酷狗增强</h2>
+<h2><img class="brand-icon" src="/ICON.PNG" alt="" width="36" height="36">飞牛音乐酷狗增强</h2>
 <div class="sub">
 本应用会接管 <code>/var/run/trim_music.socket</code>，为飞牛音乐接入你自建的 KuGouMusicApi 作为外部音源。<br>
 请确保 KuGouMusicApi 服务已启动并可从飞牛 NAS 访问。

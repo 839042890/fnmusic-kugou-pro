@@ -524,10 +524,16 @@ case("T33 .env 回读白名单含 FNMUSIC_LOCAL_FIRST", t33)
 def t34():
     html = (PKG / "app" / "web" / "settings.html").read_text(encoding="utf-8")
     assert 'id="local_first"' in html, "设置页缺开关"
-    assert "'local_first='+document.getElementById('local_first').value" in html, \
+    # 2026-12-14 改版：local_first 从 select 改成 checkbox，提交键名不变，
+    # 由 checkboxForm 归一成 "1"/"0"；加载侧改走 === 三态判断（"0" 不能读成 true）。
+    assert '<input type="checkbox" id="local_first"' in html, "local_first 不是 checkbox"
+    i = html.find("async function saveArchiveOpts")
+    j = html.find("\nasync function ", i + 10)
+    assert "checkboxForm(" in html[i:j] and "'local_first'" in html[i:j], \
         "设置页保存时没带上 local_first"
-    assert "local_first').value=d.local_first?'1':'0'" in html, \
+    assert "setSwitchState(id,isOn(d[id]))" in html, \
         "设置页加载时没回填 local_first"
+    assert "'local_first').checked=d.local_first" not in html, "加载侧又退回 !! 判断"
 case("T34 设置页有开关 + 加载/保存闭环", t34)
 
 

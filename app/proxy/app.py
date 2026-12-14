@@ -10754,12 +10754,14 @@ async def _save_settings_impl(form):
             CONF["kugou_quality"] = value
             kugou_source.set_config({"kugou_quality": value})
     if "kugou_enabled" in form:
-        value = str(form["kugou_enabled"]).strip()
-        if value:
-            enabled = value in ("1", "true", "True", "yes")
-            env_content["FNMUSIC_KUGOU_ENABLED"] = "1" if enabled else "0"
-            CONF["kugou_enabled"] = enabled
-            kugou_source.set_config({"kugou_enabled": enabled})
+        # checkbox 原生提交 "on"、不勾则提交空串。旧的 `value in (...)` 手写判断
+        # 会把 "on" 判成 False（勾着保存 → 源被关掉），统一走 _bool_to_digit。
+        # 空值 = 未勾选 = 关闭（与其余五个布尔项同一语义），不当成"没提交"。
+        raw_enabled = _bool_to_digit(form["kugou_enabled"])
+        enabled = raw_enabled == "1"
+        env_content["FNMUSIC_KUGOU_ENABLED"] = raw_enabled
+        CONF["kugou_enabled"] = enabled
+        kugou_source.set_config({"kugou_enabled": enabled})
 
     # ==== 边播边存设置 ====
     if "save_enabled" in form:
