@@ -30,6 +30,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from contextlib import asynccontextmanager, suppress
 from typing import Any, AsyncGenerator, Awaitable, Callable, Coroutine
 from urllib.parse import quote, urlencode, parse_qs, unquote, urlparse, urlsplit
@@ -4229,21 +4230,132 @@ def _is_get_request(request: Request) -> bool:
 # 依据（真机日志 2026-12-22）：透传给 trim-music 只得 200/401（401 是飞牛本体鉴权），
 # 客户端每首都跳过；随后 GET /track/stream 走本地在线源 206 正常播放。
 # 所以在线 guid 直接回"转码就绪"，本地/未知 guid 仍原样透传。
+# 只拦"开转码"（body 的 output 为非空 dict/list）；关转码（output 空/缺省）保持透传，
+# 实测那是 1 次 401 INVALID TOKEN，客户端随后 GET /track/stream 206 正常播。
 # 日志限频：同一 guid 每进程只记一次，总量封顶 _ONLINE_FALLBACK_LOG_MAX 条。
 _ONLINE_FALLBACK_LOGGED: set[str] = set()
 _ONLINE_FALLBACK_LOG_MAX = 50
 _ONLINE_FALLBACK_LOCK = threading.Lock()
 
+# 兜底后客户端是否改走 GET /track/stream：命中时记 guid -> 时间戳，stream 入口
+# 60 秒内配对一次。容量封顶 200，超了丢最旧的。只放 guid 与时间，不碰凭据。
+_FALLBACK_STREAM_PENDING: "OrderedDict[str, float]" = OrderedDict()
+# 配对日志要带命中时的 body_len/output_keys；与上面同生同灭。
+_FALLBACK_HIT_DETAIL: dict[str, tuple[int, tuple[str, ...]]] = {}
+_FALLBACK_STREAM_MAX = 200
+_FALLBACK_STREAM_WINDOW_S = 60.0
 
-def _log_online_transcode_fallback(route: str, guid: str) -> None:
+
+def _log_online_transcode_fallback(
+    route: str, guid: str, body_len: int = 0, output_keys: tuple[str, ...] = (),
+) -> None:
     with _ONLINE_FALLBACK_LOCK:
         if guid in _ONLINE_FALLBACK_LOGGED or len(_ONLINE_FALLBACK_LOGGED) >= _ONLINE_FALLBACK_LOG_MAX:
             return
         _ONLINE_FALLBACK_LOGGED.add(guid)
+    _record_fallback_stream_pending(guid, body_len, output_keys)
     logger.warning(
-        "online transcode fallback route=%s guid=%s (客户端应改走 GET /track/stream)",
-        route, guid[:28],
+        "online transcode fallback route=%s guid=%s body_len=%d output_keys=%s "
+        "(客户端应改走 GET /track/stream)",
+        route, guid[:28], body_len, list(output_keys),
     )
+
+
+def _record_fallback_stream_pending(
+    guid: str, body_len: int = 0, output_keys: tuple[str, ...] = (),
+) -> None:
+    now = time.time()
+    with _ONLINE_FALLBACK_LOCK:
+        older = [g for g, ts in _FALLBACK_STREAM_PENDING.items()
+                 if now - ts >= _FALLBACK_STREAM_WINDOW_S]
+        for g in older:
+            del _FALLBACK_STREAM_PENDING[g]
+            _FALLBACK_HIT_DETAIL.pop(g, None)
+        _FALLBACK_STREAM_PENDING.pop(guid, None)
+        _FALLBACK_STREAM_PENDING[guid] = now
+        _FALLBACK_HIT_DETAIL[guid] = (body_len, tuple(output_keys))
+        while len(_FALLBACK_STREAM_PENDING) > _FALLBACK_STREAM_MAX:
+            old_guid, _ = _FALLBACK_STREAM_PENDING.popitem(last=False)
+            _FALLBACK_HIT_DETAIL.pop(old_guid, None)
+
+
+def _pop_fallback_stream_pending(guid: str) -> bool:
+    """guid 在 60 秒内兜底命中过则删掉配对并返回 True（每次命中只配对一次）。"""
+    if not guid:
+        return False
+    with _ONLINE_FALLBACK_LOCK:
+        ts = _FALLBACK_STREAM_PENDING.pop(guid, None)
+    fresh = ts is not None and time.time() - ts < _FALLBACK_STREAM_WINDOW_S
+    if not fresh:
+        with _ONLINE_FALLBACK_LOCK:
+            _FALLBACK_HIT_DETAIL.pop(guid, None)
+    return fresh
+
+
+def _transcode_output_summary(body: bytes) -> tuple[bool, tuple[str, ...]]:
+    """读请求体里的 output 字段：返回 (是否非空 dict/list, 键名列表)。
+
+    未开转码时客户端发的 output 是 {} / [] / 缺省 —— 这些都算"没开"，调用方
+    必须保持原透传。JSON 解析失败时按表单看一下（text/plain 的 output=aac 也算开）。
+    """
+    if not body:
+        return False, ()
+    try:
+        obj = json.loads(body.decode("utf-8", "replace"))
+    except Exception:
+        obj = None
+    if obj is None:
+        text = body.decode("utf-8", "replace")
+        if text.isprintable() and "=" in text:
+            form = parse_qs(text, keep_blank_values=True)
+            return bool(form.get("output") and form["output"][0]), ()
+        return False, ()
+    if not isinstance(obj, dict):
+        return False, ()
+    output = obj.get("output")
+    if isinstance(output, dict) and output:
+        return True, tuple(sorted(str(k) for k in output.keys()))
+    if isinstance(output, list) and output:
+        return True, ()
+    return False, ()
+
+
+async def _online_transcode_fallback_hit(request: Request, guid: str) -> tuple[bool, int, tuple[str, ...]]:
+    """在线 guid 且 output 非空才算命中兜底。返回 (是否命中, body 长度, output 键名)。
+
+    判定**只看 body**：GET 查询串里的 guid/output 不算（线上实测形态都在 body 里，
+    只看 body 才不会把别处的 output 参数误当成开转码）。
+    """
+    if not is_online_guid(guid):
+        return False, 0, ()
+    body = await request.body()
+    is_open, output_keys = _transcode_output_summary(body)
+    return is_open, len(body), output_keys
+
+
+def _transcode_online_guid(body: bytes) -> str:
+    """非 GET 的转码请求：guid 取自 body（JSON / 表单），不读查询串。"""
+    if not body:
+        return ""
+    try:
+        obj = json.loads(body.decode("utf-8", "replace"))
+    except Exception:
+        obj = None
+    if isinstance(obj, dict):
+        for k in _DIAG_GUID_KEYS:
+            v = obj.get(k)
+            if isinstance(v, str) and v:
+                return v
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                return str(v)
+        return ""
+    text = body.decode("utf-8", "replace")
+    if text.isprintable() and "=" in text:
+        form = parse_qs(text, keep_blank_values=True)
+        for k in _DIAG_GUID_KEYS:
+            if form.get(k) and form[k][0]:
+                return form[k][0]
+    return ""
 
 
 async def forward_to_upstream(request: Request, client: httpx.AsyncClient) -> Response:
@@ -7132,6 +7244,14 @@ async def stream_track(request: Request):
     if not _is_get_request(request):
         return await forward_to_upstream(request, get_upstream_client(request.app))
     guid = extract_guid(request)
+    # 1.3.8 兜底可观测：仅做关联日志，不改任何响应行为（见 docs/transcode-fallback.md）。
+    if _pop_fallback_stream_pending(guid):
+        _prev = _FALLBACK_HIT_DETAIL.pop(guid, None)
+        body_len, output_keys = _prev if _prev else (0, ())
+        logger.warning(
+            "[FALLBACK-STREAM] guid=%s route=track/stream body_len=%d output_keys=%s",
+            guid[:28], body_len, list(output_keys),
+        )
     if not is_online_guid(guid):
         return await forward_to_upstream(request, get_upstream_client(request.app))
 
@@ -7259,12 +7379,13 @@ async def track_hls(request: Request, guid: str, filename: str = "preset.m3u8"):
 @app.api_route("/music/api/v1/track/transcode/quit", methods=["GET", "POST"])
 async def track_transcode_session(request: Request):
     if not _is_get_request(request):
-        # 1.3.8 转码兜底：在线 guid 不再透传（见 _log_online_transcode_fallback）。
-        guid = await extract_guid_from_body(request)
-        if is_online_guid(guid):
-            _log_online_transcode_fallback("transcode-session", guid)
+        # 1.3.8 转码兜底：仅"在线 guid + 开转码"不再透传（见 _log_online_transcode_fallback）。
+        guid = _transcode_online_guid(await request.body())
+        hit, body_len, output_keys = await _online_transcode_fallback_hit(request, guid)
+        if hit:
+            _log_online_transcode_fallback("transcode-session", guid, body_len, output_keys)
             return JSONResponse(content={"code": 0, "msg": "ok", "data": {"guid": guid}})
-        # P0-2 取证：本地/未知 guid 保持原透传，只加观测。
+        # P0-2 取证：本地/未知 guid、在线但 output 为空都保持原透传，只加观测。
         return await forward_to_upstream_diag(request, get_upstream_client(request.app), "transcode-session")
     guid = await extract_guid_from_body(request)
     if not is_online_guid(guid):
@@ -7275,10 +7396,11 @@ async def track_transcode_session(request: Request):
 @app.api_route("/music/api/v1/track/transcode", methods=["GET", "POST"])
 async def track_transcode(request: Request):
     if not _is_get_request(request):
-        # 1.3.8 转码兜底：在线 guid 不再透传（见 _log_online_transcode_fallback）。
-        guid = await extract_guid_from_body(request)
-        if is_online_guid(guid):
-            _log_online_transcode_fallback("transcode", guid)
+        # 1.3.8 转码兜底：仅"在线 guid + 开转码"不再透传（见 _log_online_transcode_fallback）。
+        guid = _transcode_online_guid(await request.body())
+        hit, body_len, output_keys = await _online_transcode_fallback_hit(request, guid)
+        if hit:
+            _log_online_transcode_fallback("transcode", guid, body_len, output_keys)
             return JSONResponse(
                 content={
                     "code": 0,
@@ -7287,7 +7409,7 @@ async def track_transcode(request: Request):
                     "data": {"guid": guid, "status": "ready"},
                 }
             )
-        # P0-2 取证：见上面 forward_to_upstream_diag 的说明。此行不改变行为。
+        # P0-2 取证：本地/未知 guid、在线但 output 为空都保持原透传，只加观测。
         return await forward_to_upstream_diag(request, get_upstream_client(request.app), "transcode")
     guid = await extract_guid_from_body(request)
     if not is_online_guid(guid):

@@ -205,8 +205,8 @@ check("诊断段未把 body 原样格式化进日志",
 
 # ===========================================================================
 print("\n[2] 动态：POST transcode（本地 guid + 带 cookie）—— 透传语义不变 + 有日志")
-# 1.3.8：在线 guid 的 POST 已改为本地兜底（不上游、不进 diag），见
-# tests/test_transcode_online_fallback.py；这里继续守 diag 的透传语义。
+# 1.3.8：在线 guid + 开转码（output 非空）的 POST 已改为本地兜底（不上游、不进
+# diag），见 tests/test_transcode_online_fallback.py；这里继续守 diag 的透传语义。
 
 
 async def t_post_online_passthrough():
@@ -259,14 +259,16 @@ async def t_post_online_passthrough():
 asyncio.run(t_post_online_passthrough())
 
 # ===========================================================================
-print("\n[2b] 1.3.8 在线 guid 兜底：POST 不上游，直接回 ready")
+print("\n[2b] 1.3.8 在线 guid + 开转码（output 非空）兜底：POST 不上游，直接回 ready")
 
 
 async def t_post_online_fallback():
     UPSTREAM_CALLS.clear()
     _cap.clear()
     async with _client() as cli:
-        r = await cli.post("/music/api/v1/track/transcode", json={"guid": ONLINE_GUID})
+        r = await cli.post("/music/api/v1/track/transcode",
+                           json={"guid": ONLINE_GUID, "lan": 1,
+                                 "output": {"codec": "aac", "bitrate": 128}})
     check("在线 guid POST 上游 0 次", len(UPSTREAM_CALLS) == 0, str(len(UPSTREAM_CALLS)))
     check("在线 guid POST 返回 200 + ready", r.status_code == 200
           and r.json().get("data") == {"guid": ONLINE_GUID, "status": "ready"},
