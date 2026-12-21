@@ -46,6 +46,9 @@
   两种表现分别为 401 与 200-客户端不认）。
 
 ### 测试
+- **真机验收（2026-12-22）**：开转码播在线歌 → 兜底命中（body_len=120、output_keys=['bitrate','codec','start']）
+  → 0.85 秒后 `GET /track/stream` 206 → 正常出声、无跳歌；关转码对照组 → 兜底 0 命中、
+  24 次 stream 全 206，原路径不变。
 - 新增 `test_transcode_online_fallback`（34 项）：在线 POST 上游 0 次 + 返回 ready + 不进 diag；
   本地 guid 仍透传。
 - `test_transcode_diag` 按新语义改写透传用例（改本地 guid），全量 31 个脚本 rc=0。

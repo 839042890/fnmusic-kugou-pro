@@ -5,11 +5,28 @@
 「转码就绪」应答。实现位置：`app/proxy/app.py` 里的 `_online_transcode_fallback_hit`、
 `_log_online_transcode_fallback`、`track_transcode`、`track_transcode_session`。
 
-## 一、形状只是推断，不是证据
+## 一、形状：按 GET 推断，已被实机验证（2026-12-22）
 
 兜底返回的 `ready` 形状（`{"code":0,"msg":"ok","status":"success","data":{"guid":...,"status":"ready"}}`）
-是**按 `GET /music/api/v1/track/transcode` 分支的应答推断**出来的，不是从客户端
-行为或协议文档得到的证据。客户端真正期待 POST 返回什么形状，目前尚未被证实。
+最初是**按 `GET /music/api/v1/track/transcode` 分支的应答推断**的，不是协议文档给出的证据。
+
+真机验证结果（1.3.8，App 开转码，播在线酷狗歌）：
+
+```
+06:39:39.926 WARNING online transcode fallback route=transcode
+             guid=online:kugou:50EE4821B1584DE body_len=120
+             output_keys=['bitrate', 'codec', 'start']
+06:39:40.779 WARNING [FALLBACK-STREAM] guid=online:kugou:50EE4821B1584DE route=track/stream
+06:39:40.xxx INFO    "GET /music/api/v1/track/stream?guid=online%3Akugou%3A50EE…" 206 Partial Content
+```
+
+结论：**客户端接受该应答，并在 0.85 秒后改走 `GET /track/stream`，206 正常出声、无跳歌。**
+
+对照组（App 关转码，播在线歌）：兜底命中 0、`[FALLBACK-STREAM]` 0、`transcode POST` 0，
+24 次 `GET /track/stream` 全部 206，原路径未被影响。
+
+边界：这是「当前客户端版本接受此应答」的行为证据，不是协议契约；App 大版本更新后
+若又出现每首跳过，按第四节 B1/B2 重新取证。
 
 ## 二、可观测性：配对日志
 
