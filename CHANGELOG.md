@@ -39,7 +39,7 @@
 - 新增 `.github/workflows/tests.yml`：普通用户跑全量测试、`test_pipeline` 标记 flaky 不占门禁；
   依赖安装改为 `pip download --platform manylinux2014_x86_64` + `--no-index --require-hashes`
   （锁文件不含 manylinux_2_28 轮子，直接 install 会在新 glibc 上因 hash 缺失失败）。
-- 新增 `docs/ci.md`、`docs/ops-watchdog.md`（外部看门狗：探活必须 `sudo -n curl`，socket 为 660）。
+- 新增 `docs/ci.md`（测试工作流说明与依赖离线安装方式）。
 
 ### 文档
 - README / FAQ 的「已知限制 3」按实测重写（原写“回 401”，实际是本体不支持在线曲目，

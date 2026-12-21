@@ -119,7 +119,6 @@ sudo FNMUSIC_ADOPT_WIZARD=1 appcenter-cli install-fpk fnmusic_kugou_pro-*.fpk
 或 OOM，**socket 文件还在，但没有任何进程在监听它**，
 而把 socket 还原回去的逻辑只在 stop / uninstall 路径触发。
 
-> ⚠️ **本应用目前没有看门狗**，这是已知限制。
 > 遇到这种情况：到应用中心重启本扩展即可恢复。
 
 ---
