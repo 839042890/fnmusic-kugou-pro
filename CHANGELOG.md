@@ -25,6 +25,31 @@
 
 ---
 
+## [1.3.8] — 2026-12-22
+
+### 修复
+- **官方 App 开启「转码」时，在线歌曲每首播一下就跳过**：
+  根因是 `POST /music/api/v1/track/transcode` 被透传给音乐本体，而本体不支持在线曲目
+  （关转码时回 `401 {"code":99999,"msg":"INVALID TOKEN"}`；开转码时回 200 但客户端不认）。
+  现在**在线曲目的该请求不再透传**，直接回 `{"code":0,"status":"success","data":{"guid":…,"status":"ready"}}`，
+  客户端随后走 `GET /track/stream`（真机实测 206，正常播放）；本地/未知曲目仍原样透传。
+  命中兜底时日志输出 `online transcode fallback route=… guid=…`（同 guid 限频、每进程封顶 50 条）。
+
+### 工程
+- 新增 `.github/workflows/tests.yml`：普通用户跑全量测试、`test_pipeline` 标记 flaky 不占门禁；
+  依赖安装改为 `pip download --platform manylinux2014_x86_64` + `--no-index --require-hashes`
+  （锁文件不含 manylinux_2_28 轮子，直接 install 会在新 glibc 上因 hash 缺失失败）。
+- 新增 `docs/ci.md`、`docs/ops-watchdog.md`（外部看门狗：探活必须 `sudo -n curl`，socket 为 660）。
+
+### 文档
+- README / FAQ 的「已知限制 3」按实测重写（原写“回 401”，实际是本体不支持在线曲目，
+  两种表现分别为 401 与 200-客户端不认）。
+
+### 测试
+- 新增 `test_transcode_online_fallback`（34 项）：在线 POST 上游 0 次 + 返回 ready + 不进 diag；
+  本地 guid 仍透传。
+- `test_transcode_diag` 按新语义改写透传用例（改本地 guid），全量 31 个脚本 rc=0。
+
 ## [1.3.7] — 2026-12-21
 
 ### 修复

@@ -9,7 +9,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-fnOS%20x86-green.svg)]()
-![Version](https://img.shields.io/badge/version-1.3.7-orange.svg)
+![Version](https://img.shields.io/badge/version-1.3.8-orange.svg)
 
 ---
 
@@ -169,7 +169,7 @@ Unix socket，把酷狗音源接进了【音乐】App，思路非常巧妙。
 - ⚠️ `config/privilege` = **`run-as: root`** —— 接管 socket 需要这个权限。
 - ⚠️ **设置接口没有自带鉴权**，依赖上游 nginx 兜底。
   （上述配置与权限问题**已加固**，但权限模型未变。）
-- ⚠️ 桌面入口 **`allUsers: true`**，socket 权限 **0666**。
+- ⚠️ 桌面入口 **`allUsers: true`**，socket 权限 **0660 root:www-data**（1.3.7 起；此前为 0666）。
 - ⚠️ **歌单映射的用户名匹配依赖 root 身份**：`guid → 用户名` 要读飞牛
   `music.db` 的 `user` 表，而该目录是 `drwx------ root:root`（只有 root 能读）。
   当前以 root 运行所以可用；**若将来改成非 root 运行，这条会静默退化**成
@@ -183,18 +183,22 @@ Unix socket，把酷狗音源接进了【音乐】App，思路非常巧妙。
 而还原逻辑只在 stop / uninstall 路径触发 ⇒ **飞牛音乐整体不可用**，
 需到应用中心重启本扩展恢复。
 
-### 3. 官方 App 的「转码」开关会导致在线歌曲播放失败
+> 可选做法：在插件外挂一个外部看门狗（每分钟探活、连续 3 次不通再拉起、
+> 失败则还原 socket 保住音乐）。部署与排障见 [docs/ops-watchdog.md](docs/ops-watchdog.md)。
 
-飞牛【音乐】开启转码时会发 `POST /music/api/v1/track/transcode`，
-而本扩展策略是"GET 全接管、非 GET 全透传"，该请求被原样转发给音乐本体，
-本体不认在线曲目、回 401，播放中断。
+### 3. 官方 App 的「转码」开关（1.3.8 起已处理）
 
-**规避方法：在官方 App 设置里关掉「转码」。**
+飞牛【音乐】开启转码时，会对在线曲目发 `POST /music/api/v1/track/transcode`。
 
-> **诚实说明**：本应用**未在代码层修复此问题**，
-> 仅在转发路径增加了**取证日志**（`forward_to_upstream_diag()`），
-> 用于记录请求体形态、鉴权字段、上游 401 的 `error_code`。
-> 这属于**"已知问题 + 规避方法"，不是"已修复"**。
+- 1.3.8 之前：该请求被透传给音乐本体，本体不支持在线曲目——关转码时回
+  `401 {"code":99999,"msg":"INVALID TOKEN"}`，开转码时回 200 但客户端不认，
+  表现为**每首播一下就跳过**。
+- 1.3.8 起：**在线曲目的 POST 不再透传**，由本扩展直接回
+  `{"code":0,"status":"success","data":{"guid":…,"status":"ready"}}`，客户端随后走
+  `GET /track/stream`（真机实测 `206 Partial Content`，正常播放）；本地/未知曲目仍原样透传。
+  命中兜底时日志会有一行 `online transcode fallback route=transcode guid=…`。
+
+若仍播放异常，请带日志开 Issue。
 
 ### 4. 版权曲目可能无法保存
 
@@ -403,6 +407,7 @@ sudo FNMUSIC_ADOPT_WIZARD=1 appcenter-cli install-fpk fnmusic_kugou_pro-*.fpk
 
 | 版本 | 要点 |
 |---|---|
+| **1.3.8** | **转码修复**：官方 App 开启转码时在线歌曲不再每首跳过（在线曲目 POST /track/transcode 直接回 ready，客户端走 /track/stream）；新增 CI 工作流与看门狗/CI 文档 |
 | **1.3.7** | **加固与一致性**：在线收藏目录留空即显示空；socket 权限 666→660 root:www-data（带自动回滚）；依赖锁版本+sha256；设置页两处历史结构错误修复 |
 | **1.3.6** | **可装性修复**：设置页新增「测试连接」四态探测（`ok` / `not_kugou` / `unreachable` / `unconfigured`）；音源地址不再预填 8899，未配置显示「未配置」；搜索默认上限 **480→150**（可覆盖）；徽标统一中文、关闭时显示「已关闭」；向导默认音质统一 `high` |
 | **1.3.5** | **设置页改版**：品牌色统一、分段页签、状态徽标、checkbox 开关、按钮三态、深色补全、体积上限按 MiB；后端 `kugou_enabled` 归一化修复；图标构建时内嵌 |
@@ -484,9 +489,10 @@ sudo FNMUSIC_ADOPT_WIZARD=1 appcenter-cli install-fpk fnmusic_kugou_pro-*.fpk
 - 仍以 **root** 运行
 - 设置接口**无自带鉴权**（依赖 nginx 兜底）
 - 桌面入口 **allUsers**
-- socket **0666**
-- **无看门狗** —— 代理被 kill / OOM 后 socket 残留会导致
-  **飞牛音乐整体打不开**（见 FAQ Q4）
+- socket **0660 root:www-data**（1.3.7 起）
+- **无内置看门狗** —— 代理被 kill / OOM 后 socket 残留会导致
+  **飞牛音乐整体打不开**（见 FAQ Q4）；可自行部署外部看门狗，
+  见 [docs/ops-watchdog.md](docs/ops-watchdog.md)
 
 ### 数据流向
 
