@@ -32,7 +32,7 @@ import threading
 import time
 from contextlib import asynccontextmanager, suppress
 from typing import Any, AsyncGenerator, Awaitable, Callable, Coroutine
-from urllib.parse import quote, urlencode, parse_qs, unquote, urlparse
+from urllib.parse import quote, urlencode, parse_qs, unquote, urlparse, urlsplit
 from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
@@ -202,7 +202,7 @@ CONF = {
     # F-01：每日推荐 / 排行榜 / 精选歌单（虚拟歌单）。关掉后「我的歌单」回到
     # 只有用户歌单 + 官方歌单的原行为，零额外上游请求。
     "kugou_feed": _env_flag("FNMUSIC_FEED", True),
-    "kugou_url": _env_str("FNMUSIC_KUGOU_URL", "http://127.0.0.1:8899"),
+    "kugou_url": _env_str("FNMUSIC_KUGOU_URL", ""),
     "kugou_quality": _env_str("FNMUSIC_KUGOU_QUALITY", "high"),
     "kugou_search_timeout": _env_float("FNMUSIC_KUGOU_SEARCH_TIMEOUT", 15.0),
     "kugou_token": os.environ.get("FNMUSIC_KUGOU_TOKEN", ""),
@@ -251,7 +251,7 @@ CONF = {
     # 里 error_code=149 / from / size）。步长取 50 即可通吃两类：末页用剩余
     # 条数当 size（余数末页法），页号按本页 size 重算，from + size 恰好等于
     # 上限，不越界，故不需要挑 480 的因子。见 _kugou_page_params。
-    "kugou_search_limit": _env_int("FNMUSIC_KUGOU_SEARCH_LIMIT", 480),
+    "kugou_search_limit": _env_int("FNMUSIC_KUGOU_SEARCH_LIMIT", 150),
     "kugou_meta_limit": _env_int("FNMUSIC_KUGOU_META_LIMIT", 500),
     "kugou_step": _env_int("FNMUSIC_KUGOU_STEP", 50),
     "meta_full_poll_page_timeout": _env_float("FNMUSIC_META_FULL_POLL_PAGE_TIMEOUT", 8.0),
@@ -5667,6 +5667,104 @@ async def lifespan(fastapi_app: FastAPI):
 app = FastAPI(title="fnmusic-pro", lifespan=lifespan)
 
 
+def _probe_target(url: str) -> str:
+    """日志/响应里只暴露 host:port，不带 path、query、userinfo。"""
+    try:
+        u = urlsplit(url)
+        port = u.port or (443 if u.scheme.lower() == "https" else 80)
+        host = u.hostname or ""
+    except ValueError:
+        return ""
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{host}:{port}"
+
+
+async def _quiet_httpx_log(make_coro, *args, **kwargs):
+    """临时压掉 httpx 的 INFO 访问日志，只给这次探测请求。
+
+    app.py 的 logging.basicConfig 把根日志级别设成 INFO，httpx 会把请求行
+    （完整 URL，含 query/userinfo）打印出来 —— 与「探测日志只记 host:port」
+    的要求冲突。这里按 logger 对象（而不是全局级别）临时抬门槛，finally 还原。
+    传工厂而不是现成协程：什么都不发时不会留下「never awaited」协程。
+    """
+    hx = logging.getLogger("httpx")
+    prev = hx.level
+    hx.setLevel(logging.WARNING)
+    try:
+        return await make_coro(*args, **kwargs)
+    finally:
+        hx.setLevel(prev)
+
+
+async def probe_kugou_url(url: str, timeout: float = 3.0) -> tuple[dict, httpx.AsyncClient | None]:
+    """探测某个地址是不是 KuGouMusicApi（任务 3）。
+
+    返回 (结果, 用于探测的客户端)。客户端非 None 时调用方负责 aclose()：
+    单测借此把请求接到 mock transport 上，不依赖真机。
+
+    判据与 healthz 一致：`<url>/login/qr/key` 返回 200 且是含 code/data 的
+    JSON 对象 → ok；有响应但 404 / 非 JSON / 结构不符 → not_kugou（带状态码）；
+    其余 4xx/5xx → not_kugou；连不上（超时/拒绝/DNS）→ unreachable；
+    地址为空 → unconfigured。日志只记 host:port 与状态码，不记 query 与响应体。
+    """
+    raw = str(url or "").strip()
+    if not raw:
+        return {"state": "unconfigured", "detail": "未配置地址", "target": ""}, None
+    target = _probe_target(raw)
+    clean = _sanitize_kugou_url(raw)
+    if not clean or not target:
+        return {"state": "not_kugou", "detail": "地址不是合法的 http/https URL", "target": target}, None
+
+    client = httpx.AsyncClient(timeout=timeout)
+
+    async def _fetch() -> httpx.Response:
+        return await client.get(clean.rstrip("/") + "/login/qr/key")
+
+    try:
+        r = await _quiet_httpx_log(_fetch)
+    except Exception as e:
+        logger.info("[PROBE] target=%s state=unreachable 连接失败（%s）", target, type(e).__name__)
+        return {"state": "unreachable", "detail": f"连接失败（{type(e).__name__}）", "target": target}, client
+
+    code = r.status_code
+    ct = (r.headers.get("content-type") or "").lower()
+    if code == 200:
+        looks_json = "json" in ct
+        try:
+            body = r.json()
+        except Exception:
+            body = None
+            looks_json = False
+        ok = looks_json and isinstance(body, dict) and ("code" in body or "data" in body)
+        if ok:
+            logger.info("[PROBE] target=%s state=ok status=%s", target, code)
+            return {"state": "ok", "detail": "HTTP 200", "target": target}, client
+        logger.info("[PROBE] target=%s state=not_kugou status=%s（响应不是 KuGouMusicApi 的 JSON）", target, code)
+        return {"state": "not_kugou", "detail": "HTTP 200，但响应不是 KuGouMusicApi 的 JSON", "target": target}, client
+    if code == 404:
+        logger.info("[PROBE] target=%s state=not_kugou status=%s（没有 /login/qr/key 接口）", target, code)
+        return {"state": "not_kugou", "detail": "HTTP 404（没有 /login/qr/key 接口）", "target": target}, client
+    logger.info("[PROBE] target=%s state=not_kugou status=%s", target, code)
+    return {"state": "not_kugou", "detail": f"HTTP {code}", "target": target}, client
+
+
+@app.get("/_ext/probe")
+async def ext_probe(request: Request, url: str | None = None):
+    """地址探测（任务 3）：不填 url 就用当前生效的 CONF["kugou_url"]。
+
+    日志由 probe_kugou_url 负责，只记 host:port 与状态码。
+    """
+    target_url = CONF.get("kugou_url", "") if url is None else url
+    result, client = await probe_kugou_url(target_url)
+    if client is not None:
+        try:
+            await client.aclose()
+        except Exception:
+            pass
+    return JSONResponse(result)
+
+
 @app.get("/_ext/healthz")
 async def ext_healthz(request: Request):
     upstream_client = get_upstream_client(request.app)
@@ -5681,19 +5779,22 @@ async def ext_healthz(request: Request):
     except Exception as e:
         logger.debug("Upstream health check failed: %s", e)
 
+    # 优先级：disabled → unconfigured → 探测。音源关闭时不发任何探测请求。
     if not CONF.get("kugou_enabled", True):
         kugou_status = "disabled"
+    elif not str(CONF.get("kugou_url", "") or "").strip():
+        kugou_status = "unconfigured"
     else:
-        try:
-            async with httpx.AsyncClient(timeout=3.0) as kc:
-                # /login/qr/key 不需要 Authorization 头，适合作为纯连通性探测
-                r = await kc.get(CONF["kugou_url"].rstrip("/") + "/login/qr/key")
-                if r.status_code == 200:
-                    kugou_status = "ok"
-                else:
-                    kugou_status = f"http_{r.status_code}"
-        except Exception as e:
-            logger.debug("Kugou health check failed: %s", e)
+        probe, client = await probe_kugou_url(CONF.get("kugou_url", ""))
+        if client is not None:
+            try:
+                await client.aclose()
+            except Exception:
+                pass
+        kugou_status = probe["state"]
+        if kugou_status == "unreachable":
+            # 展示沿用旧值口径（探测失败 = fail）；IPv6 字面量地址的探测口径另见 probe_kugou_url
+            kugou_status = "fail"
     source_ok = kugou_status == "ok"
 
     return {
@@ -10521,6 +10622,11 @@ async def settings_page():
     if not page.exists():
         return HTMLResponse("<h1>Settings page missing</h1>", status_code=500)
     return HTMLResponse(page.read_text(encoding="utf-8"), media_type="text/html; charset=utf-8")
+
+
+@app.get("/app/fnmusic_kugou_pro/_ext/probe")
+async def gateway_probe(request: Request, url: str | None = None):
+    return await ext_probe(request, url)
 
 
 @app.get("/app/fnmusic_kugou_pro/_ext/healthz")

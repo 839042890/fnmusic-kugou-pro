@@ -71,16 +71,16 @@ input:focus,select:focus{border-color:var(--brand);box-shadow:var(--focus)}
 
 <div class="field">
 <label>KuGouMusicApi 基地址</label>
-<input id="kugou_url" placeholder="http://127.0.0.1:8899" value="http://127.0.0.1:8899">
-<div class="hint">如果 KuGouMusicApi 部署在 NAS 本机容器，可用 http://127.0.0.1:8899；部署在别处则填对应 IP 和端口。</div>
+<input id="kugou_url" placeholder="http://127.0.0.1:8899">
+<div class="hint">填写你实际部署的 KuGouMusicApi 地址，例如 http://192.168.1.10:8899；装好后可在扩展设置页一键测试连接。</div>
 </div>
 
 <div class="row">
 <div class="field">
 <label>优先音质</label>
 <select id="kugou_quality">
-<option value="high">high（最高）</option><option value="320">320kbps（需 KuGou VIP 账号）</option>
-<option value="128" selected>128kbps（推荐）</option>
+<option value="high" selected>high（最高）</option><option value="320">320kbps（需 KuGou VIP 账号）</option>
+<option value="128">128kbps（推荐）</option>
 <option value="64">64kbps（保底）</option>
 </select>
 </div>
@@ -113,7 +113,7 @@ input:focus,select:focus{border-color:var(--brand);box-shadow:var(--focus)}
 
 <script>
 const DEFAULTS = {
-    FNMUSIC_KUGOU_URL: 'http://127.0.0.1:8899',
+    FNMUSIC_KUGOU_URL: '',
     FNMUSIC_KUGOU_QUALITY: 'high',
     FNMUSIC_KUGOU_SEARCH_TIMEOUT: '15',
     FNMUSIC_KUGOU_ENABLED: 'true',

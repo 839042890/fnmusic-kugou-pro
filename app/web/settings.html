@@ -146,12 +146,12 @@ input[type=text]::placeholder{color:var(--text-4)}
 
 <div class="card" data-tab-card="tab-1">
 <h2>KuGou 音源配置</h2>
-<div class="field"><label for="kugou_url">API 地址</label><input type="text" id="kugou_url" placeholder="http://127.0.0.1:8899"></div>
+<div class="field"><label for="kugou_url">API 地址</label><div class="row"><input type="text" id="kugou_url" placeholder="http://127.0.0.1:8899" oninput="renderKugouUrlState()"><button type="button" class="btn btn-secondary" id="btn-test-url" onclick="testKugouUrl()">测试连接</button></div><div class="hint" id="kugou-url-hint"></div></div>
 <div class="field"><label for="kugou_quality">优先音质</label>
 <select id="kugou_quality">
 <option value="high">最高（自动选择可用最高音质）</option><option value="320">320 kbps（需要酷狗 VIP）</option><option value="128">128 kbps（省流量）</option><option value="64">64 kbps（保底）</option>
 </select></div>
-<div class="field"><div class="row"><div class="txt"><label for="kugou_enabled">启用 KuGou 音源</label><div class="hint">关闭后搜索与播放不再使用酷狗源</div></div><input type="checkbox" id="kugou_enabled" name="kugou_enabled" class="switch" role="switch"></div></div>
+<div class="field"><div class="row"><div class="txt"><label for="kugou_enabled">启用 KuGou 音源</label><div class="hint">关闭后搜索与播放不再使用酷狗源</div><div class="hint" id="kugou-enabled-warn" style="display:none">⚠ 未配置地址：填好上面的 API 地址并保存后重启扩展才生效</div></div><input type="checkbox" id="kugou_enabled" name="kugou_enabled" class="switch" role="switch"></div></div>
 <div class="btns"><button type="button" class="btn btn-primary" id="btn-save-main" disabled onclick="saveMainOpts()">保存配置</button><button type="button" class="btn btn-secondary" id="btn-refresh-main" onclick="loadAll()">刷新</button></div>
 <div class="hint">保存后请重启扩展应用，使 KuGou 源配置生效。</div>
 </div>
@@ -227,7 +227,9 @@ input[type=text]::placeholder{color:var(--text-4)}
 </div>
 </div>
 <script>
-const API=location.pathname.replace(/\/$/,'');
+// 设置页挂载点是 /app/<app>/settings（或 /app/<app>/），API 前缀取到 /app/<app>，
+// 再加 /_ext/*；否则会拼成 /app/<app>/settings/_ext/* 被 404 成 HTML。
+const API=location.pathname.replace(/\/(settings\/?)?$/,'');
 // 顶栏图标：src 是 /ICON.PNG，由打包流程在构建时替换成同一个文件的内嵌 data-URI
 // （tools/embed_settings_icon.py）。扩展服务只挂设置页本身、没有静态文件路由，
 // 所以未注入时文件取不到 —— 用内联 SVG 兜底，避免碎图。
@@ -252,7 +254,7 @@ const BOOL_FIELDS=['kugou_enabled','save_enabled','save_write_tags','save_write_
 // _settings_payload() 现在返回真布尔，但 .env 提交侧是 "1"/"0"；用 === 三态判断，
 // 切到任一语义都正确。写成 !! 的话 "0" 会被当成 true —— 保存一次把关着的项全打开。
 function isOn(v){return v===true||v===1||v==="1";}
-function setSwitchState(id,on){var el=document.getElementById(id);if(el)el.checked=!!on;}
+function setSwitchState(id,on){var el=document.getElementById(id);if(el)el.checked=!!on;if(id==='kugou_enabled')renderKugouUrlState();}
 // checkbox 的 DOM 值固定是 "on"/""，提交前显式归一成后端认的 "1"/"0"，键名原样保留
 function checkboxForm(){return Array.prototype.slice.call(arguments).map(function(id){var el=document.getElementById(id);return encodeURIComponent(id)+'='+(el&&el.checked?'1':'0');});}
 // MiB ↔ 字节：只在渲染与提交两处换算，不轮询改输入框
@@ -286,7 +288,30 @@ function renderPmCatalog(d){_pmCatalog=d;const sel=document.getElementById('pm-u
 function renderPlaylistCatalogError(e){_pmCatalog=null;document.getElementById('pm-user').innerHTML='<option value="__default__">无法读取</option>';document.getElementById('pm-playlist-list').innerHTML='';document.getElementById('btn-save-playlist-map').disabled=true;pmShow('err','读取歌单目录失败：'+e.message);resetOnlineFavoriteSelectors('歌单目录读取失败：'+e.message);}
 async function loadPlaylistCatalog(force){const btn=document.getElementById('btn-save-playlist-map');btn.disabled=true;try{const d=await fetchPlaylistCatalog(force);renderPmCatalog(d);const m=document.getElementById('pm-msg');if(m.className.indexOf('err')>=0)pmShow('','');btn.disabled=false;return d;}catch(e){renderPlaylistCatalogError(e);return null;}}
 async function savePlaylistMap(){if(!_pmCatalog){pmShow('err','歌单目录尚未加载，请先刷新');return;}const entry=pmSelected();const sel=document.getElementById('pm-user');const mode=pmSelectedMode();const ids=[];if(mode!=='all')document.querySelectorAll('#pm-playlist-list input[type=checkbox]:checked').forEach(function(cb){if(cb.value)ids.push(cb.value);});if(mode==='whitelist'&&!ids.length){pmShow('err','白名单至少选择一张歌单');return;}let payload;if(sel.value==='__default__'){payload={default:{mode:mode,ids:ids}};}else{if(!entry.name){pmShow('err','该用户没有可唯一识别的用户名，请改用完整 guid 调用接口');return;}payload={user_key:entry.name,mode:mode,ids:ids};}try{const d=await postJson('/_ext/playlist_map',JSON.stringify(payload));if(d.status==='ok'){pmShow('ok',d.message||'已生效（无需重启）');await loadPlaylistCatalog(true);}else{pmShow('err',d.message||'保存失败');}}catch(e){pmShow('err','保存失败：'+e.message);}}
-async function loadHealth(){try{const d=await jget('/_ext/healthz');const b=document.getElementById('health-badge');b.className='badge '+(d.ok?'on':'off');b.textContent=d.ok?'正常':'异常';const up=document.getElementById('upstream');up.className='badge '+(d.upstream==='ok'?'on':'off');up.textContent=d.upstream||'未知';const kg=document.getElementById('kugou');kg.className='badge '+(d.kugou==='ok'?'on':(d.kugou==='disabled'?'warn':'off'));kg.textContent=d.kugou==='ok'?'正常':(d.kugou==='disabled'?'已关闭':(d.kugou||'未知'));}catch(e){}}
+// 两个徽标（上游 / KuGou 源）的唯一文案映射：新增状态只改这里
+function statusText(v){
+  if(v==='ok') return ['on','正常'];
+  if(v==='unconfigured') return ['warn','未配置'];
+  if(v==='disabled') return ['warn','已关闭'];
+  const m=/^http_(\d+)$/.exec(v||'');
+  if(m) return ['off','异常（HTTP '+m[1]+'）'];
+  if(v==='fail') return ['off','异常'];
+  return ['off','未知'];
+}
+function applyBadge(id,v){var el=document.getElementById(id);if(!el)return;var st=statusText(v);el.className='badge '+st[0];el.textContent=st[1];}
+async function loadHealth(){try{const d=await jget('/_ext/healthz');applyBadge('upstream',d.upstream);applyBadge('kugou',d.kugou);const kb=document.getElementById('health-badge');var wk=statusText(d.ok?'ok':d.kugou);kb.className='badge '+wk[0];kb.textContent=wk[1];renderKugouUrlState();}catch(e){}}
+// 「未配置地址」警告（任务 5.5）：只提示，不禁止保存
+function renderKugouUrlState(){var warn=document.getElementById('kugou-enabled-warn');if(!warn)return;var on=document.getElementById('kugou_enabled');var empty=!document.getElementById('kugou_url').value.trim();warn.style.display=(empty&&on&&on.checked)?'':'none';}
+function setUrlHint(t,m){var e=document.getElementById('kugou-url-hint');e.className=t==='err'?'hint err':(t==='ok'?'hint ok':'hint');e.style.color=t==='err'?'#c0392b':(t==='ok'?'#1d7a3d':'');e.textContent=m;}
+function probeText(d){
+  if(d&&d.state==='ok') return ['ok','连接正常'];
+  if(d&&d.state==='not_kugou') return ['err','这个地址有服务，但不像 KuGouMusicApi（常见原因：端口被别的服务占用）'];
+  if(d&&d.state==='unconfigured') return ['err','未填写地址（上面的输入框为空）'];
+  return ['err','连不上。检查容器是否在跑、端口是否正确、地址是否该用 NAS 局域网 IP（容器网络）'];
+}
+async function testKugouUrl(){var btn=document.getElementById('btn-test-url');var u=document.getElementById('kugou_url').value.trim();btn.disabled=true;setUrlHint('','正在测试...');try{var d=await jget('/_ext/probe?url='+encodeURIComponent(u));var r=probeText(d);setUrlHint(r[0],r[1]+(d&&d.detail?'（'+d.detail+'）':''));renderKugouUrlState();}catch(e){setUrlHint('err','测试请求失败：'+e.message);}finally{btn.disabled=false;}}
+// 保存成功后后台探测一次：只提示不阻断（保存本身已经完成）
+async function probeAfterSave(){try{var d=await jget('/_ext/probe');var r=probeText(d);if(r[0]!=='ok')show('err','已保存；地址探测：'+r[1]);else setUrlHint(r[0],r[1]);}catch(e){}}
 let _settingsP=null;
 // /_ext/settings 一次请求、两个渲染函数共用：历史实现 loadSettings 与 loadSaveOpts
 // 各请求一遍（返回的是**同一份**数据），白白多打一次上游探测 + 多占一个连接。
@@ -295,7 +320,7 @@ function fetchSettings(force){if(force||!_settingsP){_settingsP=jget('/_ext/sett
 // 设置还没读回来之前保存按钮一律置灰（P-10 的第二道保险）：
 // 否则用户在输入框还是空的时候点保存，提交的是空 kugou_url。
 function setSaveEnabled(on){['btn-save-main','btn-save-archive','btn-save-advanced'].forEach(function(id){var b=document.getElementById(id);if(b)b.disabled=!on;});}
-function renderSettings(d){document.getElementById('kugou_url').value=d.kugou_url||'http://127.0.0.1:8899';document.getElementById('kugou_quality').value=d.kugou_quality||'high';setSwitchState('kugou_enabled',isOn(d.kugou_enabled));}
+function renderSettings(d){document.getElementById('kugou_url').value=d.kugou_url||'';document.getElementById('kugou_quality').value=d.kugou_quality||'high';setSwitchState('kugou_enabled',isOn(d.kugou_enabled));renderKugouUrlState();}
 async function loadSettings(){const d=await fetchSettings();if(d)renderSettings(d);}
 function renderSaveOpts(d){
 const b=document.getElementById('save-badge');
@@ -321,7 +346,7 @@ async function loadLogin(){try{const d=await jget('/_ext/login/status');const b=
 async function loadAll(){hideMsg();await Promise.all([loadHealth(),refreshSettings(),loadLogin(),loadPlaylistCatalog(false).then(function(d){renderOnlineFavSelectors(d);})]);}
 // 三处保存共用：置灰按钮 → 发 POST → 显示后端人话 → 成功后回读（失败保留用户输入）
 async function savePatch(send,btnId){const btn=document.getElementById(btnId);if(btn)btn.disabled=true;try{const d=await send();show(d.status==='ok'?'ok':'err',d.message||'已保存');if(d.status==='ok')setTimeout(function(){if(!document.getElementById('msg').classList.contains('err'))loadAll();},800);}catch(e){show('err','保存失败：'+e.message);}finally{if(btn)btn.disabled=false;}}
-async function saveMainOpts(){const qs=['kugou_url='+encodeURIComponent(document.getElementById('kugou_url').value.trim()),'kugou_quality='+encodeURIComponent(document.getElementById('kugou_quality').value)].concat(checkboxForm('kugou_enabled')).join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-main');}
+async function saveMainOpts(){const qs=['kugou_url='+encodeURIComponent(document.getElementById('kugou_url').value.trim()),'kugou_quality='+encodeURIComponent(document.getElementById('kugou_quality').value)].concat(checkboxForm('kugou_enabled')).join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-main',probeAfterSave);}
 async function saveArchiveOpts(){const v=(id)=>encodeURIComponent(document.getElementById(id).value.trim());const qs=['save_dir='+v('save_dir'),'save_marker_dir='+v('save_marker_dir')].concat(checkboxForm('save_enabled','save_write_tags','save_write_cover','save_write_lyric','local_first')).join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-archive');}
 async function saveAdvancedOpts(){const v=(id)=>encodeURIComponent(document.getElementById(id).value.trim());const mib=document.getElementById('save_max_bytes').value;const mibQs=mibToBytes(mib);if(mib&&!mibQs){show('err','体积上限请填正数（单位 MiB）');return;}const qs=['fav_dir='+v('fav_dir'),'kugou_search_timeout='+v('kugou_search_timeout'),'save_max_bytes='+encodeURIComponent(mibQs),'save_timeout_s='+v('save_timeout_s')].join('&');await savePatch(()=>post('/_ext/settings', qs),'btn-save-advanced');}
 async function showQRLogin(){document.getElementById('qr-login-container').style.display='block';document.getElementById('qr-image').innerHTML='';const st=document.getElementById('qr-status');st.textContent='正在生成二维码...';try{const d=await jget('/_ext/login/qr/create');if(d.status==='ok'){document.getElementById('qr-image').innerHTML='<img src="'+d.qrCode+'" width="220" height="220" alt="登录二维码">';st.textContent='请使用酷狗音乐 APP 扫码';startPoll(d.key);}else{st.textContent='生成失败：'+(d.message||d.status);}}catch(e){st.textContent='请求失败：'+e.message;}}

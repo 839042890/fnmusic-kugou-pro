@@ -31,7 +31,7 @@ logger = logging.getLogger("kugou_source")
 
 # 默认值，app.py 启动时通过 set_config() 覆盖
 CFG: dict[str, Any] = {
-    "kugou_url": "http://127.0.0.1:8899",
+    "kugou_url": "",
     "kugou_quality": "320",
     "kugou_search_timeout": 15.0,
     "kugou_enabled": True,
