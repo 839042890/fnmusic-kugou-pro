@@ -25,6 +25,32 @@
 
 ---
 
+## [1.3.7] — 2026-12-21
+
+### 修复
+- **在线收藏目录留空却显示默认路径**：设置接口改为 `fav_dir` 返回 `.env` 原值（空就是空），
+  实际生效路径由新增的 `fav_dir_effective` 提供；输入框 placeholder 只说「留空 = 使用默认目录」，
+  不再硬编码某台机器的路径。
+- **设置页两处历史结构错误**：一个游离的 `</form>`（页面并无 form）、「登录与配置文件」卡片少一个
+  `</div>`；用 HTMLParser 栈检查确认修复后无未闭合、无错配。
+
+### 安全加固
+- `/var/run/trim_music.socket` 由 `666 root:root` 收紧为 **`660 root:www-data`**：
+  nginx 的 worker 以 www-data 运行并经该 socket 转发 5666 的 `/music/`，因此不能设为 600；
+  代理进程与 trim-music 均为 root，owner 位足够。
+  收紧在 uvicorn 绑定成功后由独立子 shell 执行（父进程保持 `exec`，systemd 的 SIGTERM 直达 uvicorn），
+  任一步失败自动回滚 `666 root:root` 并写日志。
+
+### 构建与依赖
+- 新增 `app/proxy/requirements.lock`：按实际 venv 钉死版本并带 `sha256`；
+  `cmd/install_callback` 优先用它安装（`--require-hashes`），缺 lock 才回退 `requirements.txt`。
+- `PROJECT-NOTES.md` 行号与版本基准对齐当前代码（不再写 1.0.9 / 旧 commit）。
+
+### 测试
+- 新增/扩充断言：socket 权限收紧与回滚（含 chmod/chgrp 失败注入、`& + wait` 留孤儿的反例）、
+  `fav_dir` 原值回读、lock 安装成功与改 hash 必败。
+- 全量 30 个脚本通过。
+
 ## [1.3.6] — 2026-12-21
 
 ### 行为变更
