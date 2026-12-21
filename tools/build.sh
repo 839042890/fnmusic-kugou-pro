@@ -318,6 +318,8 @@ cp "$FPK" "$DIST"/
 for f in README.md CHANGELOG.md FAQ.md SECURITY.md; do
     [[ -f "$f" ]] && cp "$f" "$DIST"/
 done
+# README/FAQ 里引用了 docs/*.md，交付目录也带一份，避免链接指向不存在的路径
+[[ -d docs ]] && cp -r docs "$DIST"/
 
 # 校验清单：在交付目录里、按**相对该目录**的文件名生成，
 # 这样用户 `cd` 进去直接 `sha256sum -c` 就能用，不会因为路径前缀对不上而报错。
