@@ -176,6 +176,82 @@ def r04():
     assert r.status_code == 200 and r.json().get("status") == "ok", r.text
 
 
+# ---------------------------------------------------- 1.3.7：fav_dir 原值
+def f01():
+    """1.3.7 ②：GET /_ext/settings 的 fav_dir = .env 原值，effective = 实际路径。
+
+    阴性对照（其它目录键行为不变）也在这里：save_dir 在 .env 为空时返回 ""。
+    """
+    ENV_FILE.write_text(
+        "FNMUSIC_FAV_DIR=\n"
+        "FNMUSIC_SAVE_DIR=\n",
+        encoding="utf-8",
+    )
+
+    def get_settings():
+        async def go():
+            async with _client() as c:
+                return await c.get("/app/fnmusic_kugou_pro/_ext/settings")
+        return asyncio.run(go())
+
+    r = get_settings()
+    d = r.json()
+    assert d["fav_dir"] == "", f"fav_dir 应返回 .env 原值（空），实际 {d['fav_dir']!r}"
+    assert d["fav_dir_effective"], f"fav_dir_effective 不能为空：{d['fav_dir_effective']!r}"
+    assert d["fav_dir_effective"].endswith("online_favorites"), d["fav_dir_effective"]
+    assert d["save_dir"] == "", f"save_dir 行为不应改变：{d['save_dir']!r}"
+    # 阴性对照：显式值仍原样返回
+    ENV_FILE.write_text("FNMUSIC_FAV_DIR=/vol1/music/my_favs\n", encoding="utf-8")
+    import importlib
+    importlib.reload(app)
+    d2 = get_settings().json()
+    assert d2["fav_dir"] == "/vol1/music/my_favs", d2["fav_dir"]
+    assert d2["fav_dir_effective"] == "/vol1/music/my_favs", d2["fav_dir_effective"]
+
+
+def f02():
+    """1.3.7 ②：保存空值 = 本次不改；.env 仍为空，收藏仍读默认目录。"""
+    ENV_FILE.write_text("FNMUSIC_FAV_DIR=\n", encoding="utf-8")
+    default_dir = os.path.join(os.environ["FNMUSIC_PKG_HOME_DIR"], "online_favorites")
+
+    async def go():
+        async with _client() as c:
+            r1 = await c.post("/app/fnmusic_kugou_pro/_ext/settings", data={"fav_dir": ""})
+            d1 = (await c.get("/app/fnmusic_kugou_pro/_ext/settings")).json()
+            path = app.user_fav_path("someuser")
+            # 前端发的是 encodeURIComponent(trim) 后的值：用户只敲空格时就是 ""
+            r2 = await c.post("/app/fnmusic_kugou_pro/_ext/settings", data={"fav_dir": "   "})
+            d2 = (await c.get("/app/fnmusic_kugou_pro/_ext/settings")).json()
+            return r1, d1, path, r2, d2
+
+    r1, d1, path, r2, d2 = asyncio.run(go())
+    assert r1.status_code == 200 and r1.json().get("status") == "ok", r1.text
+    env_text = ENV_FILE.read_text(encoding="utf-8")
+    assert "FNMUSIC_FAV_DIR=\n" in env_text or env_text.rstrip().endswith("FNMUSIC_FAV_DIR="), env_text
+    assert d1["fav_dir"] == "", f"保存空值后 fav_dir 原值仍应为空：{d1['fav_dir']!r}"
+    assert d1["fav_dir_effective"] == default_dir, d1["fav_dir_effective"]
+    assert path == os.path.join(default_dir, "someuser.json"), path
+    assert r2.status_code == 200, r2.text
+    assert d2["fav_dir"] == "" and d2["fav_dir_effective"] == default_dir, d2
+
+
+def f03():
+    """1.3.7 ②/⑤：页面空输入框 + 默认目录 placeholder；hint 与「去重索引」同写法。"""
+    _i = HTML.find('id="fav_dir"')
+    _i = HTML.rfind("<div", 0, _i)  # 从 field 起点切，避免命中 JS renderSaveOpts
+    seg = HTML[_i:HTML.find("</div></div>", _i)]
+    assert 'placeholder="留空 = 使用默认目录"' in seg, seg
+    assert "/vol1/@apphome/" not in seg, seg
+    assert "document.getElementById('fav_dir').value=d.fav_dir||'';" in HTML, \
+        "fav_dir 输入框没有渲染 d.fav_dir（原值）"
+    # 与「边播边存」的 hint 同一写法：默认值提示 + 留空含义
+    for token in ("默认目录", "留空", "当前实际位置"):
+        assert token in seg, f"在线收藏目录 hint 缺「{token}」：{seg}"
+    # 阴性对照：save_dir / save_marker_dir 的 placeholder 不被顺手改掉
+    assert 'placeholder="留空 = 使用飞牛曲库目录"' in HTML
+    assert 'placeholder="留空 = 跟随落盘目录（推荐）"' in HTML
+
+
 case("S01 三处保存均走 POST", s01)
 case("S02 不再用 GET 提交写操作", s02)
 case("S03 post() 有 JSON 响应分支", s03)
@@ -355,6 +431,171 @@ def r06():
     assert d3["local_first"] is True, d3
 
 
+def f04():
+    """1.3.7 ②/⑤：结构守卫。1.3.6 改版多了两处会改变 DOM 结构的瑕疵：
+
+    · 没有 `<form>` 却写了一个 `</form>`；
+    · 「登录与配置文件」卡片少一个 `</div>`，`<div class="c">` 跟着不闭合。
+    这里锁住“改成正确结构”，并留一条反向断言防止它们被顺手写回。
+    """
+    import re as _re
+
+    def card_balance(t):
+        body = t[t.index("<body>"):t.index("<script>")]
+        starts = [m.start() for m in _re.finditer(r'<div class="card"', body)] + [len(body)]
+        out = []
+        for a, b in zip(starts, starts[1:]):
+            seg = body[a:b]
+            out.append(len(_re.findall(r"<div\b", seg)) - seg.count("</div>"))
+        return out
+
+    assert "<form" not in HTML and "</form>" not in HTML, "页面没有 <form>，不该有 </form>"
+    bal = card_balance(HTML)
+    assert len(bal) == 7, f"卡片数量变了：{len(bal)}"
+    # 前 6 张各自闭合；最后一张多出的 -1 = 外层 `<div class="c">` 的 `</div>`
+    # （文件末尾应当是「tab-3 的 </div> + .c 的 </div>」共两个）
+    assert bal == [0, 0, 0, 0, 0, 0, -1], f"卡片结构不对：{bal}"
+    body_end = HTML.index("<script>")
+    tail = HTML[HTML.rindex('data-tab-card="tab-3"', 0, body_end):body_end]
+    assert tail.rstrip().endswith("</div>\n</div>"), f"文件末尾不是两个 </div>：{tail[-80:]!r}"
+
+
+def f05():
+    """1.3.7 ②/⑤：真实 DOM 验收（本机有 headless chromium 才跑，否则显式 SKIP）。
+
+    静态 grep 看不到浏览器怎么解析 DOM，而这段真出过事：页面没有 `<form>`，
+    多一个 `</form>` 就让浏览器把 `<div class="field" id="fav_dir">` 从第 2 个
+    卡片里摘出去。这里用真浏览器加载设置页，断言修好后的位置与 placeholder。
+    """
+    import glob
+    import subprocess as sp
+
+    cands = ([os.environ["FNMUSIC_CHROME"]] if os.environ.get("FNMUSIC_CHROME") else []) \
+        + sorted(glob.glob(os.path.expanduser(
+            "~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/"
+            "chrome-headless-shell")))
+    exe = next((c for c in cands if c and os.access(c, os.X_OK)), None)
+    if not exe:
+        print("  SKIP  f05：本机没有 headless chromium（可设 FNMUSIC_CHROME=/path/to/chrome 补跑）")
+        return
+    try:
+        r = sp.run([exe, "--no-sandbox", "--headless", "--disable-gpu",
+                    "--virtual-time-budget=3000", "--dump-dom", "file://" + str(WEB)],
+                   capture_output=True, text=True, timeout=60)
+    except Exception as e:  # noqa: BLE001
+        raise AssertionError(f"headless chromium 启动失败：{e}") from e
+    dom = r.stdout
+    assert dom, f"headless chromium 无输出：{r.stderr[-500:]}"
+    assert dom.count('id="fav_dir"') == 1, "DOM 里 fav_dir 输入框数量不对"
+    i_card2 = dom.find('data-tab-card="tab-2"')
+    i_card3 = dom.find('data-tab-card="tab-3"')
+    i_fav = dom.find('id="fav_dir"')
+    assert -1 not in (i_card2, i_card3, i_fav), "DOM 里找不到分页卡片或 fav_dir"
+    assert i_card2 < i_fav < i_card3, "DOM 里在线收藏目录不在第 2 个分页卡片内"
+    seg = dom[dom.rfind("<div", 0, i_fav):i_fav + 500]
+    assert 'placeholder="留空 = 使用默认目录"' in seg, seg
+    assert "/vol1/@apphome/" not in seg, seg
+    for token in ("留空", "默认", "当前实际位置"):
+        assert token in seg, f"hint 缺「{token}」：{seg}"
+
+
+case("F04 卡片结构收支对平（1.3.6 的 </form> + 缺 </div> 已修）", f04)
+case("F05 真实 DOM：收藏输入框在第 2 分页卡片内 + 默认 placeholder", f05)
+def f06():
+    """1.3.7 ⑦：用 HTMLParser 做栈检查。括号账面平了也可能错位
+    （补在 body 上的多余 `</div>` 会被浏览器当成游离标签丢掉，
+    外面看起来"平衡"，DOM 里却是另一个形状）。
+
+    要求：unclosed == []，且没有任何"碰到不该碰的闭合标签"的 mismatch。
+    """
+    from html.parser import HTMLParser
+
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input",
+            "link", "meta", "param", "source", "track", "wbr"}
+
+    class StackCheck(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.stack = []
+            self.mismatch = []
+            self._seen_body = False
+            self.body_close_seen = False
+            self._in_script = False
+
+        def _start(self, tag, attrs):
+            if tag == "body":
+                self._seen_body = True
+                return
+            if tag in VOID or not self._seen_body:
+                return
+            self.stack.append(tag)
+
+        def handle_starttag(self, tag, attrs):
+            self._start(tag, attrs)
+
+        def handle_startendtag(self, tag, attrs):
+            self._start(tag, attrs)
+            if tag not in VOID and self.stack and self.stack[-1] == tag:
+                self.stack.pop()
+
+        def handle_endtag(self, tag):
+            if tag == "body":
+                self.body_close_seen = True
+                return
+            if tag in VOID or not self._seen_body or self._in_script:
+                return
+            if self.body_close_seen:
+                self.stack.append(f"</{tag}> after </body>")
+                return
+            if not self.stack:
+                self.mismatch.append(f"</{tag}> with empty stack")
+                return
+            if self.stack[-1] != tag:
+                self.mismatch.append(
+                    f"</{tag}> but top is <{self.stack[-1]}> (stack={self.stack[-5:]})")
+                if tag in self.stack:
+                    while self.stack and self.stack.pop() != tag:
+                        pass
+                return
+            self.stack.pop()
+
+    body = HTML[HTML.index("<body>"):HTML.index("<script>")]
+    # 只检查 </body> 之前的结构（HTMLParser 不会对 script 内的文本做标签解析，
+    # 末尾的 </body></html> 是页面合法收尾，不在栈检查范围内）
+    end = HTML.index("</body>")
+    p = StackCheck()
+    p.feed(HTML[:end])
+    p.close()
+    assert "<form" not in HTML and "</form>" not in HTML, "仍有 <form>/</form>"
+    assert not p.mismatch, f"mismatch：{p.mismatch}"
+    assert not p.stack, f"unclosed：{p.stack}"
+    # 最外层只有一个 .c，包住全部 7 张卡片
+    assert body.count('<div class="c">') == 1, "最外层 .c 不是恰好一个"
+    assert body.count('<div class="card"') == 7, "卡片数不是 7"
+
+
+case("F06 HTMLParser 栈检查：unclosed=[] 且无 mismatch", f06)
+def f07():
+    """1.3.7 ⑦：fav_dir 的 hint 必须单层。
+
+    1.3.6 补丁写成 <div class=hint>…<div class=hint>…</div></div>，
+    两层提示框套在一起，样式/aria 都乱；且 placeholder / hint 里硬编码
+    /vol1/@apphome/… 路径，换机器就错。改为：placeholder 只写语义，
+    实际路径由 JS 填进 <code id=fav-dir-eff>。
+    """
+    i = HTML.find('id="fav_dir"')
+    start = HTML.rfind('<div class="field"', 0, i)
+    end = HTML.find('<div class="field"', i)
+    field = HTML[start:end]
+    assert field.count('class="hint"') == 1, f"fav_dir 字段里 hint 不是单层：{field}"
+    assert 'placeholder="留空 = 使用默认目录"' in field, field
+    assert "/vol1/@apphome/" not in field, f"fav_dir 字段仍硬编码默认路径：{field}"
+    assert '<code id="fav-dir-eff">' in field, "缺 <code id=fav-dir-eff>"
+    assert "当前实际位置" in field, "hint 没说明「当前实际位置」"
+    assert "document.getElementById('fav-dir-eff').textContent=d.fav_dir_effective||'未知';" in HTML
+
+
+case("F07 fav_dir hint 单层 + placeholder 不硬编码路径", f07)
 case("R01 POST 保存生效并落 .env", r01)
 case("R02 GET ?save=1 仍生效（旧前端兼容）", r02)
 case("R03 非法 URL 返回 400 + JSON 人话", r03)
@@ -366,6 +607,54 @@ case("S10 ICON.PNG 存在 + 顶栏无版本徽标", s10)
 case("S11 PIN：布尔不与字符串 \"1\"/\"0\" 比较", s11)
 case("R05 checkbox 原生提交（on/空）落 .env 且回读一致", r05)
 case("R06 阴性对照：\"0\"/true/yes/缺键 语义", r06)
+case("F01 fav_dir 返回 .env 原值、effective 为实际路径", f01)
+case("F02 保存空 fav_dir：.env 仍空、仍读默认目录", f02)
+def f08():
+    """1.3.7 ②：fav_dir 前后带空白时，生效路径与实际读写路径一致。
+
+    _sanitize_env_value 会 strip；写盘后的 .env 是干净值，但内存里的
+    CONF["fav_dir"] 若拿未 strip 的原串，马上生效的收藏读写会落到
+    " /vol1/... " 这种带空格的目录上（重启后又变成干净值）—— 同一份设置
+    两套结果。这里锁住"保存后立即读写 = 重启后读写"。
+    """
+    ENV_FILE.write_text("FNMUSIC_FAV_DIR=\n", encoding="utf-8")
+    import importlib
+    importlib.reload(app)
+
+    async def go():
+        async with _client() as c:
+            r = await c.post("/app/fnmusic_kugou_pro/_ext/settings",
+                             data={"fav_dir": "  /vol1/music/favs  "})
+            return r
+
+    r = asyncio.run(go())
+    assert r.status_code == 200 and r.json().get("status") == "ok", r.text
+    env_text = ENV_FILE.read_text(encoding="utf-8")
+    assert "FNMUSIC_FAV_DIR=/vol1/music/favs\n" in env_text, env_text
+    assert app.CONF["fav_dir"] == "/vol1/music/favs", app.CONF["fav_dir"]
+    assert app.CONF["fav_dir_raw"] == "/vol1/music/favs", app.CONF["fav_dir_raw"]
+    assert app.user_fav_path("u") == "/vol1/music/favs/u.json", app.user_fav_path("u")
+    importlib.reload(app)
+    assert app.CONF["fav_dir"] == "/vol1/music/favs", app.CONF["fav_dir"]
+
+
+case("F08 fav_dir 带空白：保存后即生效的路径与重启后一致", f08)
+case("F03 页面空框 + 默认目录 placeholder + hint 同写法", f03)
+
+
+def f09():
+    """1.3.7 ⑤：需要重启才生效的提示语统一成同一句「保存后需重启扩展应用生效。」
+
+    同一页里出现「保存后请重启扩展应用…」「改完需重启扩展应用生效」两种说法，
+    用户会怀疑是不是哪一项不用重启。统一成一句，其余「无需重启」的说明保留。
+    """
+    need = [m.start() for m in re.finditer(r'保存后需重启扩展应用生效', HTML)]
+    assert len(need) >= 2, f"应至少两处提示（音源配置 / 进阶设置），实际 {len(need)}"
+    for bad in ("保存后请重启", "改完需重启"):
+        assert bad not in HTML, f"残留不一致写法：{bad}"
+
+
+case("F09 重启提示文案统一", f09)
 
 print(f"test_settings_post: PASS={len(PASS)} FAIL={len(FAIL)}")
 for name, err in FAIL:

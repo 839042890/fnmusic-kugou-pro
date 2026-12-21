@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -368,8 +369,215 @@ printf '%s\\n' "$(pick_pkg_dir TRIM_PKGETC /nonexistent/pkg/{APP}/etc /fallback)
         obj.cleanup()
 
 
+def test_required_lock() -> None:
+    """1.3.7 ④：requirements.lock 钉死版本 + hash，且能被 --require-hashes 装上。
+
+    这里只做锁文件本身与脚本选择的**静态/离线**校验（联网安装验证放在
+    交付记录里，用临时 venv 实跑）。安装脚本的优先级用桩 pip 实测：
+    有 lock → --require-hashes --only-binary=:all: -r requirements.lock；
+    无 lock → 回退 requirements.txt。
+    """
+    import re as _re
+
+    lock = PKG / "app" / "proxy" / "requirements.lock"
+    req = (PKG / "app" / "proxy" / "requirements.txt").read_text(encoding="utf-8")
+    check("requirements.lock 存在", lock.is_file(), str(lock))
+    if not lock.is_file():
+        return
+    text = lock.read_text(encoding="utf-8")
+    # .txt 里声明的四个顶层依赖必须都被锁到（同名、==精确版本）
+    for name in _re.findall(r"^\s*([A-Za-z0-9_.-]+)\s*>=", req, _re.M):
+        norm = name.lower().replace("_", "-")
+        check(f"lock 钉死 {name}", _re.search(rf"^{_re.escape(norm)}==\d", text, _re.M | _re.I) is not None,
+              name)
+    # 每个 == 行后面都要跟着至少一个 --hash
+    # 每个 "name==ver \" 行，后续（含续行）必须出现 --hash；直到下一条版本行
+    # 为止算同一块。避免把"注释里的 == 1.3.7"之类误判进来。
+    bad = []
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        if _re.match(r"^[A-Za-z0-9_.-]+==", ln):
+            block = [ln]
+            while lines[i].rstrip().endswith("\\") and i + 1 < len(lines):
+                i += 1
+                block.append(lines[i])
+            if not _re.search(r"--hash=sha256:[0-9a-f]{64}", "\n".join(block)):
+                bad.append(ln)
+        i += 1
+    check("lock 的每个版本约束都带 sha256", not bad, str(bad))
+    check("lock 里没有未钉死版本（>= / ~= / 无版本）",
+          not _re.search(r"^[A-Za-z0-9_.-]+\s*(>=|~=|!=)\s", text, _re.M))
+
+    script = INSTALL.read_text(encoding="utf-8")
+    i_lock = script.find('REQ="$APP_DIR/proxy/requirements.lock"')
+    i_hash = script.find("--require-hashes")
+    i_txt = script.find('REQ="$APP_DIR/proxy/requirements.txt"', i_lock + 1)
+    check("install_callback 优先用 lock", i_lock != -1 and i_hash != -1 and i_txt > i_lock,
+          f"lock={i_lock} hash={i_hash} txt={i_txt}")
+    check("lock 分支带 --only-binary=:all:（pydantic-core 不源码编译）",
+          "--only-binary=:all:" in script)
+
+    # 桩 pip：记录收到的参数；桩 uvicorn 故意不存在，让脚本进入装依赖分支。
+    def run_with(present_lock: bool, fail_lock: bool = False):
+        lay = Layout("fnmusic-lock-")
+        try:
+            proxy = lay.appdest / "proxy"
+            proxy.mkdir(parents=True, exist_ok=True)
+            (proxy / "requirements.txt").write_text("fastapi>=0.110\n", encoding="utf-8")
+            if present_lock:
+                (proxy / "requirements.lock").write_text(text, encoding="utf-8")
+            venv_bin = lay.appdest / ".venv-proxy" / "bin"
+            venv_bin.mkdir(parents=True, exist_ok=True)
+            args_log = lay.root / "pip_args.txt"
+            for name in ("pip",):
+                f = venv_bin / name
+                # fail_lock：lock 那一档一律失败，模拟"镜像滞后、钉的版本拿不到"，
+                # 逼脚本走到 requirements.txt 的兜底分支。
+                body = (f'#!/bin/sh\necho "$@" >> "{args_log}"\n'
+                        + ('case "$*" in *requirements.lock*) exit 1;; esac\n' if fail_lock else "")
+                        + "exit 0\n")
+                f.write_text(body, encoding="utf-8")
+                f.chmod(0o755)
+            for name in ("python3",):
+                f = venv_bin / name
+                f.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                f.chmod(0o755)
+            env = dict(os.environ)
+            env.update({
+                "TRIM_APPDEST": str(lay.appdest),
+                "TRIM_TEMP_LOGFILE": str(lay.appdest / "install.log"),
+                "TRIM_PKGETC": str(lay.etc),
+                "TRIM_PKGVAR": str(lay.var),
+                "TRIM_PKGHOME": str(lay.home),
+                "PATH": f"{venv_bin}:{env.get('PATH', '')}",
+            })
+            subprocess.run(["bash", str(INSTALL)], env=env, capture_output=True, text=True)
+            return args_log.read_text(encoding="utf-8") if args_log.exists() else ""
+        finally:
+            lay.cleanup()
+
+    got_lock = run_with(present_lock=True)
+    check("有 lock：pip 收到 --require-hashes 与 lock 路径",
+          "--require-hashes" in got_lock and "requirements.lock" in got_lock, got_lock[:300])
+    check("有 lock：pip 收到 --only-binary=:all:", "--only-binary=:all:" in got_lock, got_lock[:300])
+    got_txt = run_with(present_lock=False)
+    check("无 lock：回退 requirements.txt（不带 --require-hashes）",
+          "requirements.txt" in got_txt and "--require-hashes" not in got_txt, got_txt[:300])
+    # 有 lock 但源站没有 lock 里钉的版本时，脚本会继续落到 requirements.txt
+    # 那一档；那一档也必须去掉 hash 选项 —— requirements.txt 是区间写法，
+    # 带 --require-hashes 会直接 "all requirements must ... pinned with =="，
+    # 三个源依次失败，等于丢掉了原来的兜底。
+    got_fb = run_with(present_lock=True, fail_lock=True)
+    txt_calls = [ln for ln in got_fb.splitlines() if "requirements.txt" in ln]
+    check("有 lock 但全部源失败时，requirements.txt 那一档不带 hash 选项",
+          txt_calls and all("--require-hashes" not in ln for ln in txt_calls),
+          str(txt_calls)[:400])
+    # 回退档仍要 --only-binary=:all:：否则 pip 在缺匹配 wheel 时会去编
+    # pydantic-core 源码，fnOS 上没有 Rust 工具链，这一步会卡死/失败。
+    check("回退 requirements.txt 仍带 --only-binary=:all:",
+          txt_calls and all("--only-binary=:all:" in ln for ln in txt_calls),
+          str(txt_calls)[:400])
+
+
+def test_lock_install_real() -> None:
+    """1.3.7 ④：lock 能在**全新空 venv**里 --require-hashes 装上；改一个 hash 必败。
+
+    需要联网（PyPI 官方源）。本机没有 pip 或拿不到 .venv-proxy 里的
+    python3.12 时显式 SKIP，不把环境缺失伪装成通过。
+    断言口径：
+      · 安装 rc == 0，且 venv 里装上的版本与 lock 里钉的完全一致；
+      · 把 lock 里任一 sha256 改一位 → rc != 0，且 stderr/stdout 提到 hash。
+    """
+    import re as _re
+    import shutil as _sh
+    import venv as _venv
+
+    lock = PKG / "app" / "proxy" / "requirements.lock"
+    if not lock.is_file():
+        check("lock 真实安装：lock 存在", False, str(lock))
+        return
+    base_py = Path("/vol1/@appcenter/fnmusic_kugou_pro/.venv-proxy/bin/python3.12")
+    if not base_py.is_file():
+        base_py = Path(sys.executable)
+    if not _sh.which("pip3") and not base_py.is_file():
+        print("  SKIP  lock 真实安装：本机没有 pip3 / python3.12，无法建临时 venv")
+        return
+    text = lock.read_text(encoding="utf-8")
+    pinned = dict((n.lower().replace("_", "-"), v)
+                  for n, v in _re.findall(r"^([A-Za-z0-9_.-]+)==([0-9A-Za-z.+!_-]+)", text, _re.M))
+    tmp = Path(tempfile.mkdtemp(prefix="fnmusic-lockreal-"))
+    try:
+        vd = tmp / "v"
+        (tmp / "req.lock").write_text(text, encoding="utf-8")
+        r = subprocess.run([str(base_py), "-m", "venv", "--without-pip", str(vd)],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            check("lock 真实安装：建临时 venv", False, r.stderr[-300:])
+            return
+        env = dict(os.environ)
+        env["PATH"] = f"{vd / 'bin'}:{env.get('PATH', '')}"
+        env["PYTHONPATH"] = ""
+        env["PIP_INDEX_URL"] = "https://pypi.org/simple"
+        env.pop("PIP_EXTRA_INDEX_URL", None)
+        env.pop("PIP_FIND_LINKS", None)
+        vp = vd / "bin" / "python"
+        # --without-pip 的 venv 里先补一个官方 pip（这一步只为了拿到 pip 本身）
+        rp = subprocess.run([str(vp), "-m", "ensurepip", "--upgrade"],
+                            capture_output=True, text=True, env=env)
+        check("lock 真实安装：临时 venv 里有 pip", rp.returncode == 0, rp.stderr[-300:])
+        args = [str(vp), "-m", "pip", "install", "--disable-pip-version-check",
+                "--require-hashes", "--only-binary=:all:",
+                "-r", str(tmp / "req.lock")]
+        r1 = subprocess.run(args, capture_output=True, text=True, env=env, timeout=600)
+        check("lock --require-hashes 安装 rc=0", r1.returncode == 0,
+              (r1.stderr or r1.stdout)[-600:])
+        if r1.returncode == 0:
+            import importlib.metadata as _md
+            # 用 venv 的 python 读版本，避免被本机 site-packages 污染
+            code = ("import importlib.metadata as m, json, sys;"
+                    "print(json.dumps({d.metadata['Name'].lower().replace('_','-'): d.version "
+                    "for d in m.distributions() if d.metadata['Name']}))")
+            rv = subprocess.run([str(vp), "-I", "-c", code], capture_output=True, text=True, env=env)
+            got = json.loads(rv.stdout or "{}")
+            mismatch = {k: (v, got.get(k)) for k, v in pinned.items() if got.get(k) != v}
+            check("装上的版本与 lock 完全一致", not mismatch, str(mismatch)[:500])
+        # 改一个 hash（同一位置换一位）→ 必须失败。
+        # 关键：pip 遇到"已安装且版本满足"会直接跳过，根本不算新下载的 hash，
+        # 所以篡改验证必须**强制重装**（--force-reinstall --no-cache-dir），
+        # 否则改坏的 lock 也能 rc=0 —— fnOS 上全新 venv 是干净装，但重装/升级
+        # 路径会踩到这一点，锁文件必须在那条路径上也生效。
+        m = _re.search(r"--hash=sha256:([0-9a-f]{64})", text)
+        if not m:
+            check("lock 里能找到 sha256", False)
+            return
+        h = m.group(1)
+        bad = ("0" if h[0] != "0" else "1") + h[1:]
+        bad_text = text[:m.start(1)] + bad + text[m.end(1):]
+        (tmp / "req.bad.lock").write_text(bad_text, encoding="utf-8")
+        args2 = args[:4] + ["--force-reinstall", "--no-cache-dir"] + args[4:-1] + [str(tmp / "req.bad.lock")]
+        assert args2[:4] == [str(vp), "-m", "pip", "install"], args2[:4]
+        r2 = subprocess.run(args2, capture_output=True, text=True, env=env, timeout=600)
+        out2 = (r2.stderr or "") + (r2.stdout or "")
+        check("改一位 hash 后强制重装必败", r2.returncode != 0, f"rc={r2.returncode}")
+        check("失败输出提到 hash", "hash" in out2.lower(), out2[-400:])
+    finally:
+        _sh.rmtree(tmp, ignore_errors=True)
+
+
 try:
     main()
+    print()
+    print("=" * 70)
+    print("6) 1.3.7 ④ requirements.lock（钉版本 + hash，install_callback 优先）")
+    print("=" * 70)
+    test_required_lock()
+    print()
+    print("=" * 70)
+    print("7) 1.3.7 ④ requirements.lock 真实安装：--require-hashes 成功 / 改 hash 必败")
+    print("=" * 70)
+    test_lock_install_real()
 finally:
     print()
     print("=" * 70)

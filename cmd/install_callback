@@ -191,16 +191,39 @@ echo "[install_callback] VENV_PIP=$VENV_PIP" >> "$LOGF"
 
 # 装依赖
 if [ ! -x "$VENV/bin/uvicorn" ]; then
-    REQ="$APP_DIR/proxy/requirements.txt"
-    echo "[install_callback] 装依赖 (REQ=$REQ)" >> "$LOGF"
+    # 1.3.7：优先 requirements.lock（钉死版本 + sha256，--require-hashes）。
+    # 缺 lock（旧包/手工裁剪）才回退 requirements.txt 的区间写法。
+    # 只允许二进制轮子：fnOS 上装 pydantic-core 走 wheel，避免触发热机上
+    # 缺 Rust 工具链导致源码编译失败。
+    if [ -f "$APP_DIR/proxy/requirements.lock" ]; then
+        REQ="$APP_DIR/proxy/requirements.lock"
+        REQ_OPTS=(--require-hashes --only-binary=:all:)
+    else
+        REQ="$APP_DIR/proxy/requirements.txt"
+        REQ_OPTS=()
+        echo "[install_callback] WARN: 未找到 requirements.lock，回退 requirements.txt（版本未钉死）" >> "$LOGF"
+    fi
+    echo "[install_callback] 装依赖 (REQ=$REQ OPTS=${REQ_OPTS[*]})" >> "$LOGF"
 
     # 跳过 pip upgrade，venv 自带 pip 已够新
     # 用 timeout 避免网络卡住
-    if timeout 300 "$VENV_PIP" install -i "https://pypi.tuna.tsinghua.edu.cn/simple" -r "$REQ" >> "$LOGF" 2>&1; then
+    if timeout 300 "$VENV_PIP" install "${REQ_OPTS[@]}" -i "https://pypi.tuna.tsinghua.edu.cn/simple" -r "$REQ" >> "$LOGF" 2>&1; then
         echo "[install_callback] 依赖安装成功 (清华)" >> "$LOGF"
-    elif timeout 300 "$VENV_PIP" install -i "https://mirrors.aliyun.com/pypi/simple" -r "$REQ" >> "$LOGF" 2>&1; then
+    elif timeout 300 "$VENV_PIP" install "${REQ_OPTS[@]}" -i "https://mirrors.aliyun.com/pypi/simple" -r "$REQ" >> "$LOGF" 2>&1; then
         echo "[install_callback] 依赖安装成功 (阿里)" >> "$LOGF"
-    elif timeout 300 "$VENV_PIP" install -r "$REQ" >> "$LOGF" 2>&1; then
+    elif [ "$REQ" = "$APP_DIR/proxy/requirements.lock" ] \
+         && timeout 300 "$VENV_PIP" install --only-binary=:all: -r "$APP_DIR/proxy/requirements.txt" >> "$LOGF" 2>&1; then
+        # 锁文件钉的版本在三个源都拿不到（镜像滞后/新版本未同步）时，退到
+        # requirements.txt 区间写法。**不能带 --require-hashes**：区间写法的
+        # 需求在哈希模式下会被 pip 直接拒绝（"must have their versions
+        # pinned with =="），那样兜底等于不存在。
+        echo "[install_callback] WARN: lock 版本在三个源都不可用，已回退 requirements.txt（版本未钉死）" >> "$LOGF"
+        echo "[install_callback] 依赖安装成功 (官方/回退 requirements.txt)" >> "$LOGF"
+    elif [ "$REQ" = "$APP_DIR/proxy/requirements.lock" ] \
+         && timeout 300 "$VENV_PIP" install -r "$APP_DIR/proxy/requirements.txt" >> "$LOGF" 2>&1; then
+        echo "[install_callback] WARN: lock 版本在三个源都不可用，已回退 requirements.txt（版本未钉死）" >> "$LOGF"
+        echo "[install_callback] 依赖安装成功 (官方/回退 requirements.txt)" >> "$LOGF"
+    elif [ "$REQ" != "$APP_DIR/proxy/requirements.lock" ] && timeout 300 "$VENV_PIP" install --only-binary=:all: -r "$REQ" >> "$LOGF" 2>&1; then
         echo "[install_callback] 依赖安装成功 (官方)" >> "$LOGF"
     else
         echo "[install_callback] FAIL: 依赖安装全部失败" >> "$LOGF"

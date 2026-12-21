@@ -174,6 +174,8 @@ env2 = {k: v for k, v in os.environ.items() if not k.startswith("FNMUSIC_")}
 env2.update(BAD)
 env2["_T_PROXY"] = str(PROXY)
 env2.pop("PYTHONPATH", None)
+# P-02：root 跑时真机 /vol1/@appconf/<app>/.env 会被读到，测的就不是这里的形状了
+env2["FNMUSIC_ENV_FILE"] = str(Path(tempfile.mkdtemp(prefix="fnmusic-env-")) / "absent.env")
 p2 = subprocess.run([PY, "-c", CHILD], capture_output=True, text=True, env=env2, cwd=str(PROXY), timeout=120)
 check("非法数值不崩、回落默认", "@@OK@@" in p2.stdout, (p2.stdout + p2.stderr).strip().splitlines()[-1:])
 if "@@OK@@" in p2.stdout:
@@ -228,6 +230,261 @@ check("cmd/main 定义 restore_socket", "restore_socket()" in m)
 # 在 start 分支的失败路径里调用
 fail_block = m[m.find("代理进程死亡") : m.find("代理进程死亡") + 900]
 check("启动失败路径调用 restore_socket", "restore_socket" in fail_block, fail_block[:200] if "restore_socket" not in fail_block else "")
+
+# ---------------------------------------------------------------------------
+# 7) 1.3.7：socket 权限 666 → 660 root:www-data，绑定后执行，失败回滚 666
+# ---------------------------------------------------------------------------
+# 真机事实：socket 的消费者除 root 的 trim-music/uvicorn 外，还有 nginx
+# （worker 里是 www-data，proxy_pass unix:/var/run/trim_music.socket）。
+# 所以收紧目标只能是 660 root:www-data；600 root:root 会打断网页端音乐。
+print("\n[7] run_proxy.sh：socket 权限 660 root:www-data（带回滚）")
+check("默认属组 www-data", 'SOCK_GROUP="${FNMUSIC_SOCK_GROUP:-www-data}"' in sh)
+check("默认模式 660", 'SOCK_MODE="${FNMUSIC_SOCK_MODE:-660}"' in sh)
+check("回滚基线 666", 'SOCK_MODE_FALLBACK="666"' in sh)
+check("绝不含 600 root:root 之类收死写法",
+      not re.search(r'chmod\s+"?600"?\s+"\$\{?TARGET_SOCK', sh))
+i_tighten = sh.find("( tighten_sock_perm || true )")
+i_uvicorn = sh.find('exec "${UVICORN}" app:app')
+check("收紧在 uvicorn exec 之前派发（收紧靠轮询 socket 就绪，不靠待启动的 uvicorn）",
+      -1 not in (i_tighten, i_uvicorn) and i_tighten < i_uvicorn,
+      f"uvicorn={i_uvicorn} tighten={i_tighten}")
+
+# 3.1：收紧必须放独立子 shell，父进程 exec uvicorn。绝不能 `uvicorn & wait` ——
+# 实测 bash 的 wait 收 SIGTERM 后不转发，systemd stop 会留孤儿占着 socket。
+tail_sh = sh[i_tighten:] if i_tighten != -1 else ""
+check("父进程 exec uvicorn（信号直达，不靠 wait 转发）",
+      i_uvicorn != -1 and 'exec "${UVICORN}" app:app --app-dir "${BASE_DIR}/proxy" --uds "${TARGET_SOCK}"' in sh,
+      tail_sh[-400:])
+check("没有 uvicorn & … wait 写法",
+      not re.search(r'"\$\{UVICORN\}".*&\s*\n(?:.*\n)*?wait\s*$', sh), tail_sh[-400:])
+check("收紧跑在独立子 shell 里",
+      re.search(r'^\s*\(\s*tighten_sock_perm \|\| true\s*\)(?:\s+2>&1\s*\|\s*tee[^\n]*)?\s*&\s*$',
+                sh, re.M) is not None,
+      tail_sh[-400:])
+check("TARGET 在启动前仍存在 → 拒绝启动（不对旧 socket 改权限）",
+      re.search(r'if \[ -e "\$\{TARGET_SOCK\}" \]; then\n.*拒绝启动.*\n.*exit 1\nfi\n\n?echo "\[run_proxy\] 启动 uvicorn',
+                sh) is not None, tail_sh[-500:])
+check("子 shell 输出 tee 进日志（stdout 被丢弃也能查到收紧结果）",
+      "tee -a" in sh and "LOG_FILE" in sh[sh.find("tee -a") - 120 : sh.find("tee -a") + 30],
+      tail_sh[-400:])
+
+
+def _socket_perm_case(fail_chmod: bool, chgrp_fail: bool = False,
+                      only_tighten_chmod_fails: bool = False):
+    """真跑一份 run_proxy.sh：桩 uvicorn 把 socket 绑出来；可选地让 chmod/chgrp 失败。
+
+    **需要 root**：chmod/chgrp/属组断言在非 root 下语义不成立（会 EPERM），
+    调用方负责跳过。返回 (日志, 最终 (mode,uid,gid), chmod 调用记录, 期望 gid)。
+    """
+    import grp
+    import shutil as _sh
+    import socket as _sock
+    import stat as _stat
+
+    grp_name = "www-data"
+    grp_gid = grp.getgrnam(grp_name).gr_gid
+
+    root = Path(tempfile.mkdtemp(prefix="fnmusic-sockperm-")) / "appcenter" / "fnmusic_kugou_pro"
+    root.mkdir(parents=True)
+    proxy = root / "proxy"
+    proxy.mkdir()
+    # AF_UNIX 路径上限 108 字节：socket 放短目录
+    sock_root = Path(tempfile.mkdtemp(prefix="fnmusic-s-"))
+    target = sock_root / "trim_music.socket"
+    up = root / "stub_uvicorn.py"
+    up.write_text(
+        "import socket, sys, time\n"
+        "args = sys.argv[1:]\n"
+        "path = args[args.index('--uds') + 1]\n"
+        "s = socket.socket(socket.AF_UNIX)\n"
+        "s.bind(path)\n"
+        "s.listen(5)\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    holder = _sock.socket(_sock.AF_UNIX)
+    holder.bind(str(target))
+    os.chmod(str(target), 0o666)
+    os.chown(str(target), 0, 0)
+
+    shim_dir = root / "shim"
+    shim_dir.mkdir()
+    marker = root / "perm_calls.txt"
+
+    def _shim(name: str, real: str, mode: str = "pass") -> None:
+        """打桩 chmod/chgrp，并记录每次调用（顺序断言用）。
+
+        mode:
+          pass          —— 原样执行
+          fail          —— 无条件失败（模拟收紧这一步本身报错）
+          fail660       —— 只对 660 失败，回滚的 666 正常执行（证明真能回到 666）
+        """
+        f = shim_dir / name
+        head = f'echo "{name} $*" >> "{marker}"\n'
+        if mode == "fail":
+            body = head + "exit 1\n"
+        elif mode == "fail660":
+            body = head + 'if [ "$1" = "660" ]; then echo "chmod: 模拟失败" >&2; exit 1; fi\n' \
+                + f'exec {real} "$@"\n'
+        else:
+            body = head + f'exec {real} "$@"\n'
+        f.write_text("#!/bin/bash\n" + body, encoding="utf-8")
+        f.chmod(0o755)
+
+    _shim("chmod", "/bin/chmod",
+          "fail660" if only_tighten_chmod_fails else ("fail" if fail_chmod else "pass"))
+    _shim("chgrp", "/bin/chgrp", "fail" if chgrp_fail else "pass")
+    real_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FNMUSIC_")}
+    env.update({
+        "PATH": f"{shim_dir}:{real_path}",
+        "PYTHONPATH": "",
+        "HOME": str(root),
+        "FNMUSIC_RUN_LOG": str(root / "proxy.log"),
+        "TRIM_PKGETC": str(root / "etc"),
+        "TRIM_PKGVAR": str(root / "var"),
+        "TRIM_PKGHOME": str(root / "home"),
+        "FNMUSIC_ETC_DIR": str(root / "etc"),
+        "FNMUSIC_VAR_DIR": str(root / "var"),
+        "FNMUSIC_PKG_HOME_DIR": str(root / "home"),
+    })
+    log = root / "proxy.log"
+    log.write_text("", encoding="utf-8")
+    script = proxy / "run_proxy.sh"
+    src = RUN_PROXY.read_text(encoding="utf-8")
+    src = src.replace('TARGET_SOCK="/var/run/trim_music.socket"',
+                      f'TARGET_SOCK="{target}"')
+    src = src.replace('UPSTREAM_SOCK="/var/run/trim_music_upstream.socket"',
+                      f'UPSTREAM_SOCK="{sock_root}/trim_music_upstream.socket"')
+    script.write_text(src, encoding="utf-8")
+    script.chmod(0o755)
+    (root / ".venv-proxy" / "bin").mkdir(parents=True)
+    pybin = root / ".venv-proxy" / "bin" / "python"
+    pybin.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    pybin.chmod(0o755)
+    uvicorn = root / ".venv-proxy" / "bin" / "uvicorn"
+    uvicorn.write_text(f'#!/bin/bash\nexec "{sys.executable}" "{up}" "$@"\n', encoding="utf-8")
+    uvicorn.chmod(0o755)
+    # 让 TARGET 被认成完整的 trim-music：probe_sock 靠 search 返回 99999。
+    curl_shim = shim_dir / "curl"
+    curl_shim.write_text(
+        "#!/bin/bash\n"
+        'case "$*" in *search*) echo \'{"code":99999}\' ;; *) echo \'{"gateway":"ok"}\' ;; esac\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    curl_shim.chmod(0o755)
+    p = subprocess.Popen(["bash", str(script)], env=env)
+    try:
+        text = ""
+        for _ in range(150):
+            time.sleep(0.2)
+            text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+            if "socket 权限已收紧" in text or "回滚后状态" in text:
+                break
+        time.sleep(0.5)
+        try:
+            st = os.stat(str(target))
+            final = (_stat.S_IMODE(st.st_mode), st.st_uid, st.st_gid)
+        except OSError as e:
+            final = f"stat失败:{e}"
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        calls = marker.read_text(encoding="utf-8") if marker.exists() else ""
+        # 故障路径：收紧只回滚权限、不杀代理 —— 用真连接探一下 TARGET。
+        try:
+            _c = _sock.socket(_sock.AF_UNIX)
+            _c.settimeout(2)
+            _c.connect(str(target))
+            _c.close()
+            live = True
+        except OSError:
+            live = False
+        _CASE_PROBE["alive"] = live
+        return text, final, calls, grp_gid
+    finally:
+        p.terminate()
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        holder.close()
+        _sh.rmtree(root.parent.parent, ignore_errors=True)
+        _sh.rmtree(sock_root, ignore_errors=True)
+
+
+_CASE_PROBE = {"alive": None}
+
+
+def _socket_perm_probe_alive(_log: str = "") -> bool:
+    return _CASE_PROBE.get("alive") is True
+
+
+import time  # noqa: E402  （[7] 的等待用）
+
+ROOT_USER = (os.geteuid() == 0)
+
+
+def _skip_if_not_root():
+    if ROOT_USER:
+        return False
+    print("  SKIP  非 root：chmod/chgrp/属组断言在非 root 下不成立（需 root 跑本脚本）")
+    return True
+
+
+if not _skip_if_not_root():
+    log7, mode7, calls7, gid7 = _socket_perm_case(fail_chmod=False)
+    check("正常路径：收紧成功", "socket 权限已收紧" in log7, log7[-400:])
+    check("正常路径：最终 660 root:www-data",
+          isinstance(mode7, tuple) and mode7 == (0o660, 0, gid7), str(mode7))
+    _lines7 = calls7.splitlines()
+    check("正常路径：先 chgrp www-data 再 chmod 660",
+          len(_lines7) == 2 and _lines7[0].startswith("chgrp www-data ")
+          and _lines7[1].startswith("chmod 660 "), calls7)
+
+    # 故障注入 A：收紧这一步 chmod 失败；回滚的 chmod 666 也失败（同一份 shim
+    # 的无条件失败同样覆盖了回滚那次），chgrp root 仍会执行 —— 证明"失败路径
+    # 立即走回滚"而不是静默留在收紧中途。
+    log8, mode8, calls8, gid8 = _socket_perm_case(fail_chmod=True)
+    check("故障注入(chmod 失败)：日志记录原因", "chmod 660" in log8 and "失败" in log8, log8[-600:])
+    check("故障注入(chmod 失败)：立即回滚（chmod 666 + chgrp root）",
+          "回滚 socket 权限: chmod 666, chgrp root" in log8, log8[-500:])
+    check("故障注入(chmod 失败)：收紧失败后不再尝试设 660",
+          "socket 权限已收紧" not in log8, log8[-400:])
+    _lines8 = calls8.splitlines()
+    check("故障注入(chmod 失败)：调用顺序 chgrp www-data → chmod 660 → chmod 666",
+          len(_lines8) >= 3 and _lines8[0].startswith("chgrp www-data ")
+          and _lines8[1].startswith("chmod 660 ") and _lines8[2].startswith("chmod 666 "),
+          calls8)
+    check("故障注入(chmod 失败)：属组始终没有被改成 www-data",
+          isinstance(mode8, tuple) and mode8[1:] == (0, 0), str(mode8))
+
+    # 故障注入 C：chgrp 成功、两次 chmod 都失败（更接近"系统在 666 上拒绝
+    # chmod"）。此时 socket 会停在 755 root:www-data —— 既不是 666 也不是
+    # 目标 660；脚本至少必须把属组改回 root，并明说回滚未完全成功。
+    log_c, mode_c, calls_c, gid_c = _socket_perm_case(fail_chmod=True)
+    check("故障注入(两次 chmod 都失败)：属组已改回 root",
+          isinstance(mode_c, tuple) and mode_c[1:] == (0, 0), str(mode_c))
+    check("故障注入(两次 chmod 都失败)：日志不谎报回滚成功",
+          "回滚后状态: 666 root:root" not in log_c, log_c[-400:])
+    check("故障注入(两次 chmod 都失败)：调用顺序 chgrp www-data → chmod 660 → chmod 666 → chgrp root",
+          [ln.split(" ")[0] + " " + ln.split(" ")[1] for ln in calls_c.splitlines()]
+          == ["chgrp www-data", "chmod 660", "chmod 666", "chgrp root"], calls_c)
+
+    # 故障注入 B：收紧这一步 chmod 失败，但回滚用的 chmod 是好的 —— 必须真的
+    # 回到 666 root:root（工单验收 4），且代理不能被杀。
+    log_d, mode_d, calls_d, gid_d = _socket_perm_case(fail_chmod=True, only_tighten_chmod_fails=True)
+    check("故障注入(仅收紧 chmod 失败)：立即回滚",
+          "回滚 socket 权限: chmod 666, chgrp root" in log_d, log_d[-500:])
+    check("故障注入(仅收紧 chmod 失败)：最终真的是 666 root:root",
+          isinstance(mode_d, tuple) and mode_d == (0o666, 0, 0), str(mode_d))
+    check("故障注入(仅收紧 chmod 失败)：代理仍可用（没被杀）",
+          _socket_perm_probe_alive(log_d), log_d[-400:])
+
+    log9, mode9, calls9, gid9 = _socket_perm_case(fail_chmod=False, chgrp_fail=True)
+    check("故障注入(chgrp 失败)：日志记录原因", "chgrp www-data" in log9 and "失败" in log9,
+          log9[-600:])
+    check("故障注入(chgrp 失败)：未设出 660，且最终 666 root:root",
+          isinstance(mode9, tuple) and mode9 == (0o666, 0, 0), str(mode9))
 
 # ---------------------------------------------------------------------------
 print(f"\n{'='*60}")

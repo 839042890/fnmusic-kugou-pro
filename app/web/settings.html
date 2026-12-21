@@ -153,7 +153,7 @@ input[type=text]::placeholder{color:var(--text-4)}
 </select></div>
 <div class="field"><div class="row"><div class="txt"><label for="kugou_enabled">启用 KuGou 音源</label><div class="hint">关闭后搜索与播放不再使用酷狗源</div><div class="hint" id="kugou-enabled-warn" style="display:none">⚠ 未配置地址：填好上面的 API 地址并保存后重启扩展才生效</div></div><input type="checkbox" id="kugou_enabled" name="kugou_enabled" class="switch" role="switch"></div></div>
 <div class="btns"><button type="button" class="btn btn-primary" id="btn-save-main" disabled onclick="saveMainOpts()">保存配置</button><button type="button" class="btn btn-secondary" id="btn-refresh-main" onclick="loadAll()">刷新</button></div>
-<div class="hint">保存后请重启扩展应用，使 KuGou 源配置生效。</div>
+<div class="hint">保存后需重启扩展应用生效。</div>
 </div>
 
 <div class="card" data-tab-card="tab-1">
@@ -169,7 +169,6 @@ input[type=text]::placeholder{color:var(--text-4)}
 <h2>边播边存</h2>
 <div class="row"><span class="k">功能状态</span><span class="v"><span class="badge off" id="save-badge">未开启</span></span></div>
 <div class="field"><div class="row"><div class="txt"><label for="save_enabled">启用边播边存</label><div class="hint">完整播放后把在线歌曲归档到曲库</div></div><input type="checkbox" id="save_enabled" name="save_enabled" class="switch" role="switch"></div></div>
-</form>
 <div class="field"><label for="save_dir">落盘目录</label><input type="text" id="save_dir" placeholder="留空 = 使用飞牛曲库目录"><div class="hint" id="save-dir-hint">探测中...</div></div>
 <div class="field"><div class="row"><div class="txt"><label for="save_write_tags">写入歌曲信息标签</label><div class="hint">歌名、歌手、专辑等写入音频文件的标签</div></div><input type="checkbox" id="save_write_tags" name="save_write_tags" class="switch" role="switch"></div></div>
 <div class="field"><div class="row"><div class="txt"><label for="save_write_cover">保存封面</label><div class="hint">内嵌封面，并另存同名图片</div></div><input type="checkbox" id="save_write_cover" name="save_write_cover" class="switch" role="switch"></div></div>
@@ -189,12 +188,12 @@ input[type=text]::placeholder{color:var(--text-4)}
 <h2>登录与配置文件</h2>
 <div class="row"><span class="k">配置文件</span><span class="v" id="env-file" style="word-break:break-all;font-size:12px">探测中...</span></div>
 <div class="hint">登录凭证与所有设置都存这里。<b>它不在应用安装目录内</b>，所以覆盖安装 / 升级扩展都不会把登录态冲掉。</div>
-<div class="field" style="margin-top:12px"><label for="fav_dir">在线收藏目录（留空 = 应用数据目录）</label><input type="text" id="fav_dir" placeholder="留空即可"><div class="hint">酷狗在线收藏的本地记录，升级不丢。当前实际位置：<code id="fav-dir-eff">探测中...</code></div></div>
+<div class="field" style="margin-top:12px"><label for="fav_dir">在线收藏目录</label><input type="text" id="fav_dir" placeholder="留空 = 使用默认目录"><div class="hint">酷狗在线收藏的本地记录，升级不丢。留空 = 使用默认目录（当前实际位置：<code id="fav-dir-eff">探测中...</code>）</div></div>
 <div class="field"><label for="kugou_search_timeout">搜索超时（秒）</label><input type="text" id="kugou_search_timeout" placeholder="15"></div>
 <div class="field"><label for="save_max_bytes">单曲归档体积上限（MiB）</label><input type="text" id="save_max_bytes" inputmode="decimal" placeholder="512"><div class="hint">超过这个体积的歌曲不再归档</div></div>
 <div class="field"><label for="save_timeout_s">单曲归档超时（秒）</label><input type="text" id="save_timeout_s" placeholder="300"></div>
 <div class="btns"><button type="button" class="btn btn-primary" id="btn-save-advanced" disabled onclick="saveAdvancedOpts()">保存进阶设置</button></div>
-<div class="hint">进阶项一般不用改。改完需重启扩展应用生效。</div>
+<div class="hint">进阶项一般不用改。保存后需重启扩展应用生效。</div>
 </div>
 
 <div class="card" data-tab-card="tab-3">

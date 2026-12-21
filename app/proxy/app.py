@@ -258,9 +258,12 @@ CONF = {
     "late_page_wait_s": _env_float("FNMUSIC_LATE_PAGE_WAIT_S", 5.0),
     # 在线收藏（$HOME/online_favorites 里的 json）。绝不能留 _HOME ——
     # _HOME 是安装目录内的 app/home，升级会被替换，收藏随之丢失。
+    # fav_dir = 解析后的实际路径（内部读写都用它）；fav_dir_raw = .env 原值，
+    # 只在设置回读里给前端显示 —— 留空时前端输入框应保持空，而不是被填成默认值。
     "fav_dir": _env_str(
         "FNMUSIC_FAV_DIR", os.path.join(_PKG_HOME_DIR, "online_favorites")
     ),
+    "fav_dir_raw": _env_str("FNMUSIC_FAV_DIR", ""),
     # ==== 边播边存（在线曲目完整播放后落盘归档）====
     "save_enabled": _env_flag("FNMUSIC_SAVE_ENABLED", False),
     # 空 = 用 detect_library_dir() 的结果（wizard 的 FNMUSIC_LIBRARY_DIR 或飞牛
@@ -1100,11 +1103,14 @@ if _env_file.exists():
             # 且 run_proxy.sh 也没 export，所以永远是默认 15s。
             "FNMUSIC_KUGOU_SEARCH_TIMEOUT": ("kugou_search_timeout", "float"),
             # 收藏目录。迁出安装目录后允许用户覆盖，必须能回读。
-            "FNMUSIC_FAV_DIR": ("fav_dir", "str"),
+            # 空值也回读：fav_dir_raw 保持 .env 原值（设置页显示空），
+            # fav_dir 为空时回落默认目录（内部读写都用实际路径）。
+            "FNMUSIC_FAV_DIR": ("fav_dir_raw", "str"),
         }
         _changed = False
         for _env_k, (_conf_k, _t) in _KUGOU_KEY_MAP.items():
-            if _env_k in _loaded_env and _loaded_env[_env_k]:
+            _allow_empty = _conf_k == "fav_dir_raw"
+            if _env_k in _loaded_env and (_loaded_env[_env_k] or _allow_empty):
                 _v = _loaded_env[_env_k]
                 if _t == "bool":
                     _v = _v.lower() in ("1", "true", "yes")
@@ -1121,6 +1127,12 @@ if _env_file.exists():
                 if CONF.get(_conf_k) != _v:
                     CONF[_conf_k] = _v
                     _changed = True
+                if _conf_k == "fav_dir_raw":
+                    # fav_dir 永远存解析后的实际路径（空 = 默认目录）
+                    _eff = _v or os.path.join(_PKG_HOME_DIR, "online_favorites")
+                    if CONF.get("fav_dir") != _eff:
+                        CONF["fav_dir"] = _eff
+                        _changed = True
         # 目录类配置变了要清缓存，否则解析结果会一直用旧路径
         if _changed:
             for _fn in ("_marker_dir_cache",):
@@ -10689,7 +10701,8 @@ def _settings_payload() -> dict:
         "kugou_search_timeout": CONF.get("kugou_search_timeout", 15),
         "save_max_bytes": CONF.get("save_max_bytes", 512 * 1024 * 1024),
         "save_timeout_s": CONF.get("save_timeout_s", 300),
-        "fav_dir": CONF.get("fav_dir", ""),
+        # .env 原值（留空就是 ""）；输入框回显它，空 = 仍用默认目录
+        "fav_dir": CONF.get("fav_dir_raw", ""),
         # 留空时收藏实际落到这里；前端拿它做提示，用户不用自己猜
         "fav_dir_effective": CONF.get("fav_dir") or os.path.join(_PKG_HOME_DIR, "online_favorites"),
         # 配置文件位置：排障/备份都用得上，也让"升级不再丢登录"可见
@@ -10923,6 +10936,7 @@ async def _save_settings_impl(form):
         cleaned = _sanitize_env_value(form["fav_dir"])
         env_content["FNMUSIC_FAV_DIR"] = cleaned
         CONF["fav_dir"] = cleaned or os.path.join(_PKG_HOME_DIR, "online_favorites")
+        CONF["fav_dir_raw"] = cleaned
     if "save_max_bytes" in form:
         cleaned = _sanitize_env_value(form["save_max_bytes"])
         try:

@@ -67,6 +67,23 @@ fi
 
 TARGET_SOCK="/var/run/trim_music.socket"
 UPSTREAM_SOCK="/var/run/trim_music_upstream.socket"
+# ===== socket 权限收紧（1.3.7）=====
+# 原音乐端建出的 socket 是 666 root:root —— 同机任何用户都能连。收紧到
+# 660 root:www-data：
+#   消费方：trim-music（root）、本代理 uvicorn（root）、nginx（worker 以
+#   www-data 运行，proxy_pass unix:/var/run/trim_music.socket）——都在这组里。
+#   `music`/`trim` 组不存在；设 600 root:root 会打断网页端音乐，绝不能这么做。
+# 在 uvicorn 绑定成功后执行；stat 校验失败立即回滚到 666 root:root 并写日志。
+SOCK_GROUP="${FNMUSIC_SOCK_GROUP:-www-data}"
+SOCK_MODE="${FNMUSIC_SOCK_MODE:-660}"
+SOCK_MODE_FALLBACK="666"
+SOCK_BIND_ATTEMPTS="${FNMUSIC_SOCK_BIND_ATTEMPTS:-50}"
+# 测试注入点：默认用系统 chmod/chgrp。值按单词拆分执行（不要写成带引号的
+# 复合命令）。故障注入与"真实失败路径"验收都靠它们，不改生产行为。
+CHMOD=(chmod)
+CHGRP=(chgrp)
+[ -n "${FNMUSIC_CHMOD:-}" ] && read -r -a CHMOD <<< "${FNMUSIC_CHMOD}"
+[ -n "${FNMUSIC_CHGRP:-}" ] && read -r -a CHGRP <<< "${FNMUSIC_CHGRP}"
 # 封面/封面ID 缓存也属运行数据 → 落持久 var 目录，别放安装目录（升级即清、
 # 白白重下一遍封面）。
 CACHE_DIR="${VAR_DIR}/cache"
@@ -226,7 +243,70 @@ else
     exit 1
 fi
 
+# 失败路径：把 TARGET 的权限/属组恢复原值 666 root:root，并写日志。
+restore_sock_perm() {
+    echo "[run_proxy] 回滚 socket 权限: chmod ${SOCK_MODE_FALLBACK}, chgrp root ${TARGET_SOCK}"
+    "${CHMOD[@]}" "${SOCK_MODE_FALLBACK}" "${TARGET_SOCK}" 2>/dev/null || \
+        echo "[run_proxy] 警告: 回滚 chmod ${SOCK_MODE_FALLBACK} 失败"
+    "${CHGRP[@]}" root "${TARGET_SOCK}" 2>/dev/null || \
+        echo "[run_proxy] 警告: 回滚 chgrp root 失败"
+    echo "[run_proxy] 回滚后状态: $(stat -c '%a %U:%G' "${TARGET_SOCK}" 2>/dev/null || echo 读不到)"
+}
+
+# 等 uvicorn 把 TARGET 重新绑出来（接管时刚删/改过名，inode 会换）。
+wait_sock_bound() {
+    local i
+    for i in $(seq 1 "${SOCK_BIND_ATTEMPTS}"); do
+        if [ -S "${TARGET_SOCK}" ]; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    return 1
+}
+
+# 绑定成功后收紧权限；任何一步失败 → 回滚 666 root:root。
+# 注：恢复期间宿主的 trim-music（root）与代理（root）始终能连，网页端只会在
+# 本窗口内看不到权限 —— 失败即回滚，不会把 600 root:root 留在系统上。
+tighten_sock_perm() {
+    if ! wait_sock_bound; then
+        echo "[run_proxy] 警告: uvicorn 未在 ${TARGET_SOCK} 上绑出 socket，无法收紧权限（保持原权限）"
+        return 1
+    fi
+    local _err
+    if ! _err="$("${CHGRP[@]}" "${SOCK_GROUP}" "${TARGET_SOCK}" 2>&1)"; then
+        echo "[run_proxy] 错误: chgrp ${SOCK_GROUP} ${TARGET_SOCK} 失败: ${_err}"
+        restore_sock_perm
+        return 1
+    fi
+    if ! _err="$("${CHMOD[@]}" "${SOCK_MODE}" "${TARGET_SOCK}" 2>&1)"; then
+        echo "[run_proxy] 错误: chmod ${SOCK_MODE} ${TARGET_SOCK} 失败: ${_err}"
+        restore_sock_perm
+        return 1
+    fi
+    local _cur
+    _cur="$(stat -c '%a %U:%G' "${TARGET_SOCK}" 2>/dev/null || true)"
+    if [ "${_cur}" != "${SOCK_MODE} root:${SOCK_GROUP}" ]; then
+        echo "[run_proxy] 错误: socket 权限校验失败（期望 ${SOCK_MODE} root:${SOCK_GROUP}，实际 '${_cur}'）"
+        restore_sock_perm
+        return 1
+    fi
+    echo "[run_proxy] socket 权限已收紧: ${_cur}"
+    return 0
+}
+
+# 启动前断言：接管阶段已 mv/rm 过 TARGET；若仍存在，说明是旧 socket，
+# 拒绝启动（避免对旧 socket 改权限）。
+if [ -e "${TARGET_SOCK}" ]; then
+    echo "[run_proxy] 错误: 接管后 TARGET 仍存在，拒绝启动（避免对旧 socket 改权限）" >&2
+    exit 1
+fi
+
 echo "[run_proxy] 启动 uvicorn 代理服务绑定至 ${TARGET_SOCK}..."
-exec "${UVICORN}" app:app \
-    --app-dir "${BASE_DIR}/proxy" \
-    --uds "${TARGET_SOCK}"
+# 权限收紧必须放独立子 shell，父进程继续 exec —— 绝不能用 `uvicorn & wait`：
+# 实测 bash 的 wait 在收到 SIGTERM 后不会转发给后台子进程，systemd stop
+# 只杀掉 shell，uvicorn 变孤儿继续占着 socket。exec 后信号直达 uvicorn。
+# 收紧失败只回滚 666 root:root，不杀代理（代理本身仍可用）；子 shell 的输出
+# 同时 tee 进 ${LOG_FILE}，stdout 被重定向/丢弃时也能在日志里查到收紧结果。
+( tighten_sock_perm || true ) 2>&1 | tee -a "${LOG_FILE}" &
+exec "${UVICORN}" app:app --app-dir "${BASE_DIR}/proxy" --uds "${TARGET_SOCK}"
