@@ -1,0 +1,128 @@
+name: tests
+
+# 触发：main / codex/** 的 push、所有 PR、手动。
+# 引号是必须的：YAML 1.1 解析器（如 PyYAML）会把裸 on 当成布尔 True。
+"on":
+  push:
+    branches:
+      - main
+      - "codex/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # 以普通用户运行（不 sudo）：test_local_first 等脚本按"非 root"设计。
+    # runner 默认非 root；这里显式确认，root 下直接判失败，避免"root 假失败"
+    # 被当成真实回归。
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 确认非 root
+        run: |
+          if [ "$(id -u)" = "0" ]; then
+            echo "::error::测试必须以普通用户运行（当前 uid=0）"
+            exit 1
+          fi
+          id
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖（钉 manylinux2014 轮 + 离线安装）
+        # 锁文件只收了 manylinux2014 的轮子 hash；runner 的 glibc（2.39）下直接
+        # install 会挑到 manylinux_2_28 轮 → --require-hashes 报 hash 缺失。
+        # 所以先只下 manylinux2014 轮，再 --no-index 离线装。理由见 docs/ci.md。
+        run: |
+          python -m pip install -U pip
+          python -m pip download -r app/proxy/requirements.lock \
+            --require-hashes --only-binary=:all: \
+            --platform manylinux2014_x86_64 --python-version 3.12 --implementation cp \
+            --abi cp312 --dest wheelhouse
+          python -m pip install --no-index --find-links wheelhouse \
+            -r app/proxy/requirements.lock --require-hashes
+
+      - name: 跑全部测试（test_pipeline 除外）
+        # 口径与 docs/ci.md 一致：TMPDIR=/dev/shm（ubuntu runner 上就是 tmpfs），
+        # 逐个跑 tests/test_*.py，记录 rc 与汇总行（形如「结果：N 通过」/「PASS=N FAIL=0」）；
+        # 任一 rc≠0 → 本步失败 → job 失败。
+        env:
+          TMPDIR: /dev/shm
+        run: |
+          set -u
+          rows="/dev/shm/tests-summary.md"
+          failed=0
+          {
+            echo "### tests/test_*.py（普通用户，TMPDIR=/dev/shm）"
+            echo ""
+            echo "| 脚本 | rc | 汇总 |"
+            echo "|---|---|---|"
+          } > "$rows"
+          for t in tests/test_*.py; do
+            case "$t" in
+              tests/test_pipeline.py) continue ;;
+            esac
+            name=$(basename "$t")
+            out="/dev/shm/${name}.out"
+            python "$t" > "$out" 2>&1
+            rc=$?
+            summary=$(grep -E '^(结果|test_|PASS=)|  通过 [0-9]' "$out" | tail -n 1)
+            [ -z "$summary" ] && summary="（无汇总行）"
+            if [ "$rc" -ne 0 ]; then failed=1; fi
+            echo "| \`$name\` | $rc | $summary |" >> "$rows"
+            echo "== $name rc=$rc :: $summary"
+            if [ "$rc" -ne 0 ]; then
+              echo "---- $name 输出（末 80 行）----"
+              tail -n 80 "$out"
+            fi
+          done
+          {
+            echo ""
+            if [ "$failed" -eq 0 ]; then
+              echo "**结果：门禁内脚本全部 rc=0**"
+            else
+              echo "**结果：存在 rc≠0 的脚本（见上方日志）**"
+            fi
+          } >> "$rows"
+          cat "$rows" >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      - name: 跑 test_pipeline（flaky，不设门禁）
+        # 历史抖动：同一命令重复跑会出现 37 通过/6 失败、36 通过/7 失败，
+        # 失败项复跑又会 PASS（见 AGENTS.md 基线说明）。只做观测，不作为门禁。
+        continue-on-error: true
+        env:
+          TMPDIR: /dev/shm
+        run: |
+          set -u
+          out="/dev/shm/test_pipeline.out"
+          python tests/test_pipeline.py > "$out" 2>&1
+          rc=$?
+          summary=$(grep -E '^(结果|test_|PASS=)|  通过 [0-9]' "$out" | tail -n 1)
+          [ -z "$summary" ] && summary="（无汇总行）"
+          {
+            echo ""
+            echo "### tests/test_pipeline.py（flaky，不作为门禁）"
+            echo ""
+            echo "| 脚本 | rc | 汇总 |"
+            echo "|---|---|---|"
+            echo "| \`test_pipeline.py\` | $rc | $summary |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "== test_pipeline.py rc=$rc :: $summary"
+          if [ "$rc" -ne 0 ]; then
+            echo "---- test_pipeline.py 输出（末 80 行）----"
+            tail -n 80 "$out"
+          fi
+          exit 0

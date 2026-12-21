@@ -4225,6 +4225,27 @@ def _is_get_request(request: Request) -> bool:
     return request.method.upper() == "GET"
 
 
+# 1.3.8 转码兜底：在线 guid 的 POST 不再透传给 trim-music。
+# 依据（真机日志 2026-12-22）：透传给 trim-music 只得 200/401（401 是飞牛本体鉴权），
+# 客户端每首都跳过；随后 GET /track/stream 走本地在线源 206 正常播放。
+# 所以在线 guid 直接回"转码就绪"，本地/未知 guid 仍原样透传。
+# 日志限频：同一 guid 每进程只记一次，总量封顶 _ONLINE_FALLBACK_LOG_MAX 条。
+_ONLINE_FALLBACK_LOGGED: set[str] = set()
+_ONLINE_FALLBACK_LOG_MAX = 50
+_ONLINE_FALLBACK_LOCK = threading.Lock()
+
+
+def _log_online_transcode_fallback(route: str, guid: str) -> None:
+    with _ONLINE_FALLBACK_LOCK:
+        if guid in _ONLINE_FALLBACK_LOGGED or len(_ONLINE_FALLBACK_LOGGED) >= _ONLINE_FALLBACK_LOG_MAX:
+            return
+        _ONLINE_FALLBACK_LOGGED.add(guid)
+    logger.warning(
+        "online transcode fallback route=%s guid=%s (客户端应改走 GET /track/stream)",
+        route, guid[:28],
+    )
+
+
 async def forward_to_upstream(request: Request, client: httpx.AsyncClient) -> Response:
     url_path = request.url.path
     if request.url.query:
@@ -7238,8 +7259,12 @@ async def track_hls(request: Request, guid: str, filename: str = "preset.m3u8"):
 @app.api_route("/music/api/v1/track/transcode/quit", methods=["GET", "POST"])
 async def track_transcode_session(request: Request):
     if not _is_get_request(request):
-        # P0-2 取证：这是"GET 全接管、非 GET 全透传"策略下唯一会走到上游的
-        # transcode 分支，401 就是从这里出去的。转发语义不变，只加观测。
+        # 1.3.8 转码兜底：在线 guid 不再透传（见 _log_online_transcode_fallback）。
+        guid = await extract_guid_from_body(request)
+        if is_online_guid(guid):
+            _log_online_transcode_fallback("transcode-session", guid)
+            return JSONResponse(content={"code": 0, "msg": "ok", "data": {"guid": guid}})
+        # P0-2 取证：本地/未知 guid 保持原透传，只加观测。
         return await forward_to_upstream_diag(request, get_upstream_client(request.app), "transcode-session")
     guid = await extract_guid_from_body(request)
     if not is_online_guid(guid):
@@ -7250,6 +7275,18 @@ async def track_transcode_session(request: Request):
 @app.api_route("/music/api/v1/track/transcode", methods=["GET", "POST"])
 async def track_transcode(request: Request):
     if not _is_get_request(request):
+        # 1.3.8 转码兜底：在线 guid 不再透传（见 _log_online_transcode_fallback）。
+        guid = await extract_guid_from_body(request)
+        if is_online_guid(guid):
+            _log_online_transcode_fallback("transcode", guid)
+            return JSONResponse(
+                content={
+                    "code": 0,
+                    "msg": "ok",
+                    "status": "success",
+                    "data": {"guid": guid, "status": "ready"},
+                }
+            )
         # P0-2 取证：见上面 forward_to_upstream_diag 的说明。此行不改变行为。
         return await forward_to_upstream_diag(request, get_upstream_client(request.app), "transcode")
     guid = await extract_guid_from_body(request)

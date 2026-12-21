@@ -204,16 +204,18 @@ check("诊断段未把 body 原样格式化进日志",
       and "head={" not in SRC)
 
 # ===========================================================================
-print("\n[2] 动态：POST transcode（在线 guid + 带 cookie）—— 语义不变 + 有日志")
+print("\n[2] 动态：POST transcode（本地 guid + 带 cookie）—— 透传语义不变 + 有日志")
+# 1.3.8：在线 guid 的 POST 已改为本地兜底（不上游、不进 diag），见
+# tests/test_transcode_online_fallback.py；这里继续守 diag 的透传语义。
 
 
-async def t_post_online():
+async def t_post_online_passthrough():
     UPSTREAM_CALLS.clear()
     _cap.clear()
     async with _client() as cli:
         r = await cli.post(
             "/music/api/v1/track/transcode",
-            json={"guid": ONLINE_GUID},
+            json={"guid": LOCAL_GUID},
             headers={"cookie": f"token={TOKEN_VALUE}", "x-trim-music-temp-token": "t" * 16},
         )
     log = _cap.joined()
@@ -230,8 +232,8 @@ async def t_post_online():
         check("A2 上游收到的 method 是 POST", c["method"] == "POST", c["method"])
         check("A3 上游收到的 path 原样", c["path"] == "/music/api/v1/track/transcode", c["path"])
         check("A4 上游收到的 body 逐字节一致",
-              c["body"] == json.dumps({"guid": ONLINE_GUID}, separators=(",", ":")).encode()
-              or json.loads(c["body"]) == {"guid": ONLINE_GUID},
+              c["body"] == json.dumps({"guid": LOCAL_GUID}, separators=(",", ":")).encode()
+              or json.loads(c["body"]) == {"guid": LOCAL_GUID},
               repr(c["body"][:80]))
         check("A5 cookie 透传给上游（GET 分发逻辑没被改坏）",
               f"token={TOKEN_VALUE}" in c["headers"].get("cookie", ""))
@@ -243,7 +245,7 @@ async def t_post_online():
     check("B1 有 [DIAG] 行", "[DIAG]" in log)
     check("B2 tag 标明是 transcode 路由", "[DIAG] transcode POST" in log, log[-300:])
     check("B3 记录了请求体字段（keys=guid）", "json keys=['guid']" in log, log[-400:])
-    check("B4 判出这是在线的 guid", "is_online=yes" in log, log[-400:])
+    check("B4 判出这是本地 guid（在线 POST 已走兜底）", "is_online=no" in log, log[-400:])
     check("B5 记录了鉴权头长度", f"cookie:{len(f'token={TOKEN_VALUE}')}" in log, log[-400:])
     check("B6 记录了上游状态码", "upstream_status=401" in log, log[-400:])
     check("B7 记录了上游错误体的 error_code（定案靠它）", "20010" in log, log[-400:])
@@ -254,7 +256,25 @@ async def t_post_online():
     check("C3 临时令牌值未落日志", "t" * 16 not in log)
 
 
-asyncio.run(t_post_online())
+asyncio.run(t_post_online_passthrough())
+
+# ===========================================================================
+print("\n[2b] 1.3.8 在线 guid 兜底：POST 不上游，直接回 ready")
+
+
+async def t_post_online_fallback():
+    UPSTREAM_CALLS.clear()
+    _cap.clear()
+    async with _client() as cli:
+        r = await cli.post("/music/api/v1/track/transcode", json={"guid": ONLINE_GUID})
+    check("在线 guid POST 上游 0 次", len(UPSTREAM_CALLS) == 0, str(len(UPSTREAM_CALLS)))
+    check("在线 guid POST 返回 200 + ready", r.status_code == 200
+          and r.json().get("data") == {"guid": ONLINE_GUID, "status": "ready"},
+          f"{r.status_code}/{r.content[:120]}")
+    check("在线 guid POST 不进 diag 日志", "[DIAG]" not in _cap.joined())
+
+
+asyncio.run(t_post_online_fallback())
 
 # ===========================================================================
 print("\n[3] 动态：POST transcode（本地 guid）—— 仍照旧透传，且日志判为非在线")
@@ -285,7 +305,7 @@ async def t_ok_passthrough():
     _cap.clear()
     payload = b'{"code":0,"msg":"ok"}'
     async with _client(status=200, body=payload) as cli:
-        r = await cli.post("/music/api/v1/track/transcode", json={"guid": ONLINE_GUID})
+        r = await cli.post("/music/api/v1/track/transcode", json={"guid": LOCAL_GUID})
     log = _cap.joined()
     check("2xx 正文原样", r.content == payload, repr(r.content))
     check("2xx 也记了 upstream_status", "upstream_status=200" in log, log[-300:])
