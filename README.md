@@ -135,7 +135,7 @@
 ## ⚠️ 安装前必读（点开）
 
 <details>
-<summary>⚠️ 先卸载旧版，再安装本应用（顺序反了会导致音乐打不开）</summary>
+<summary>曾装过旧版 fnmusic_ext_kugou：需要先卸载旧版再装新版 fnmusic_kugou_pro（因为两者抢同一个音乐 socket）</summary>
 
 ### 第一步：先卸载旧版！
 
