@@ -73,6 +73,8 @@ jobs:
           for t in tests/test_*.py; do
             case "$t" in
               tests/test_pipeline.py) continue ;;
+              # 需要本地构建产物（out/*.fpk / app.tgz），仓库不带产物；匿名 runner 上必然失败
+              tests/test_package_hygiene.py|tests/test_persist_dirs.py) continue ;;
             esac
             name=$(basename "$t")
             out="/dev/shm/${name}.out"

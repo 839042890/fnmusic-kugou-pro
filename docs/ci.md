@@ -116,3 +116,11 @@ echo "pipeline rc=$?"
 
 exit "$failed"
 ```
+
+## 跳过的脚本（2026-12-22 第一次实跑后补）
+
+- `test_pipeline.py`：基线不稳（flaky），不作为门禁；
+- `test_package_hygiene.py`、`test_persist_dirs.py`：需要本地构建产物（`out/*.fpk`、`app.tgz`），
+  而仓库按 `.gitignore` 不入库产物，干净 checkout 上这两条必然 rc=1
+  （实测 `找不到 .fpk` / `53 通过 / 1 失败`）。
+  需要它们时在本地 `tools/build.sh` 后跑。
