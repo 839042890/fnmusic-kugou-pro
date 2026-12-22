@@ -61,7 +61,7 @@ jobs:
         env:
           TMPDIR: /dev/shm
         run: |
-          set -u
+          set -u +e
           rows="/dev/shm/tests-summary.md"
           failed=0
           {
@@ -80,6 +80,7 @@ jobs:
             out="/dev/shm/${name}.out"
             python "$t" > "$out" 2>&1
             rc=$?
+            # GitHub 默认 bash 带 -e：这里显式关掉，跑完所有脚本再汇总失败
             summary=$(grep -E '^(结果|test_|PASS=)|  通过 [0-9]' "$out" | tail -n 1)
             [ -z "$summary" ] && summary="（无汇总行）"
             if [ "$rc" -ne 0 ]; then failed=1; fi
