@@ -1,0 +1,43 @@
+{
+  "schema_version": "2",
+  "source_info": {
+    "name": "星痕的音乐源",
+    "author": "星痕在此",
+    "homepage": "https://github.com/839042890/fnmusic-kugou-pro",
+    "description": "飞牛音乐酷狗增强（fnmusic_kugou_pro）的发布源：x86 平台，接入自建 KuGouMusicApi，零侵入 socket 接管"
+  },
+  "apps": {
+    "fnmusic_kugou_pro": {
+      "display_name": "飞牛音乐酷狗增强",
+      "desc": "为飞牛音乐接入自建 KuGouMusicApi 作为外部音源，支持搜索、在线播放、歌词、封面、扫码登录、边播边存。零侵入 Unix Socket 接管架构，不修改飞牛官方 nginx、二进制或数据库。",
+      "platform": ["x86"],
+      "categories": ["影音娱乐"],
+      "icon_url": "https://raw.githubusercontent.com/839042890/fnmusic-kugou-pro/main/ICON.PNG",
+      "readme_url": "https://raw.githubusercontent.com/839042890/fnmusic-kugou-pro/main/README.md",
+      "bug_report_url": "https://github.com/839042890/fnmusic-kugou-pro/issues",
+      "preview_urls": [
+        "https://raw.githubusercontent.com/839042890/fnmusic-kugou-pro/main/docs/settings-1.3.8-light-1200.png",
+        "https://raw.githubusercontent.com/839042890/fnmusic-kugou-pro/main/docs/settings-1.3.8-dark-1200.png"
+      ],
+      "maintainer": "星痕在此",
+      "run_as": "root",
+      "install_type": "",
+      "is_docker": false,
+      "service_port": "",
+      "releases": {
+        "1.3.8": {
+          "changelog": "修复官方 App 开启转码时在线歌曲每首跳过（在线曲目 POST /track/transcode 不再透传，直接回 ready，客户端改走 /track/stream）；新增 GitHub Actions 测试工作流；文档同步。",
+          "updated_at": "2026-12-22T11:24:42+08:00",
+          "os_min_version": "1.2.0",
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/839042890/fnmusic-kugou-pro/releases/download/v1.3.8/fnmusic_kugou_pro-1.3.8.fpk",
+              "sha256": "6922019694a19294da4fbe64cc53d2549702796321aa5d3dc82bef22e38e283d",
+              "size": 769910
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -30,6 +30,12 @@ def manifest_version(root):
     return m.group(1) if m else None
 
 
+def manifest_appname(root):
+    txt = read(os.path.join(root, "manifest"))
+    m = re.search(r"^appname\s*=\s*(\S+)\s*$", txt, re.M)
+    return m.group(1) if m else None
+
+
 def manifest_checksum(root):
     txt = read(os.path.join(root, "manifest"))
     m = re.search(r"^checksum\s*=\s*(\S+)\s*$", txt, re.M)
@@ -85,28 +91,40 @@ def check(root, fpk):
         except Exception as e:
             errs.append("fnpack.json 解析失败：%s" % e)
             data = {}
-        fv = data.get("version")
-        print("fnpack version     : %s" % fv)
-        if fv != ver:
-            errs.append("fnpack.json 版本是 %s，manifest 是 %s" % (fv, ver))
-        rel = (data.get("releases") or {}).get(str(ver))
-        if not rel:
+        appname = manifest_appname(root)
+        apps = data.get("apps") or {}
+        app = apps.get(appname) if appname else None
+        if not app:
+            errs.append("fnpack.json apps 里没有 %s（schema_version=%r）" % (appname, data.get("schema_version")))
+            app = {}
+        if data.get("schema_version") != "2":
+            errs.append("fnpack.json schema_version 必须是字符串 \"2\"，实际 %r" % data.get("schema_version"))
+        rels = app.get("releases") or {}
+        keys = sorted(rels, key=lambda v: [int(x) for x in re.findall(r"\d+", v)] or [0])
+        top = keys[-1] if keys else None
+        print("fnpack top release : %s" % top)
+        if top != ver:
+            errs.append("fnpack.json 最新 release 是 %s，manifest 是 %s" % (top, ver))
+        print("fnpack releases    : %s" % (keys,))
+        rel = rels.get(ver) or {}
+        pkgs = rel.get("packages") or {}
+        if ver not in rels:
             errs.append("fnpack.json 缺少 releases['%s']" % ver)
-        else:
-            pkgs = rel.get("packages") or {}
-            if not pkgs:
-                errs.append("fnpack.json releases['%s'] 没有 packages" % ver)
-            for arch, p in pkgs.items():
-                want_sha = (p.get("sha256") or "").lower()
-                want_size = p.get("size")
-                print("fnpack %-5s sha256=%.12s size=%s" % (arch, want_sha or "(空)", want_size))
-                if fpk and os.path.exists(fpk):
-                    got_sha = sha256_of(fpk)
-                    got_size = os.path.getsize(fpk)
-                    if want_sha != got_sha:
-                        errs.append("fnpack %s sha256 与实际 fpk 不一致" % arch)
-                    if want_size != got_size:
-                        errs.append("fnpack %s size=%s 与实际 %d 不一致" % (arch, want_size, got_size))
+        elif not pkgs:
+            errs.append("fnpack.json releases['%s'] 没有 packages" % ver)
+        for arch, p in pkgs.items():
+            want_sha = (p.get("sha256") or "").lower()
+            want_size = p.get("size")
+            print("fnpack %-5s sha256=%.12s size=%s url=%s" % (arch, want_sha or "(空)", want_size, p.get("download_url")))
+            if not p.get("download_url"):
+                errs.append("fnpack %s 缺 download_url" % arch)
+            if fpk and os.path.exists(fpk):
+                got_sha = sha256_of(fpk)
+                got_size = os.path.getsize(fpk)
+                if want_sha != got_sha:
+                    errs.append("fnpack %s sha256 与实际 fpk 不一致" % arch)
+                if want_size != got_size:
+                    errs.append("fnpack %s size=%s 与实际 %d 不一致" % (arch, want_size, got_size))
 
     cs = manifest_checksum(root)
     tgz = os.path.join(root, "app.tgz")
