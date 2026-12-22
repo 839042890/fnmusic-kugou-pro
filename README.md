@@ -15,7 +15,16 @@
 
 ![设置页 · 连接与音源（浅色）](docs/settings-1.3.8-light-1200.png)
 
-<!-- 待补：深色 × 1200、深色 × 375；浅色 × 375 已生成 docs/settings-1.3.8-light-375.png -->
+<details>
+<summary>深色主题 / 手机宽度（演示数据渲染）</summary>
+
+| 深色 1200 | 手机 375（浅 / 深） |
+|---|---|
+| ![深色](docs/settings-1.3.8-dark-1200.png) | ![手机浅色](docs/settings-1.3.8-light-375.png) ![手机深色](docs/settings-1.3.8-dark-375.png) |
+
+</details>
+
+> 截图为**演示数据**静态渲染真实 `settings.html`（地址 `127.0.0.1:8899`、用户 ID `1000000001` 均为演示值），不依赖任何真实账号。
 
 ---
 
