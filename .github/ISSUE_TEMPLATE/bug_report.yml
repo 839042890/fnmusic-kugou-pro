@@ -1,0 +1,55 @@
+name: Bug 报告
+description: 装不上、播不了、设置页异常等
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先确认：**已卸载旧版 `fnmusic_ext_kugou`**（两个版本不能共存），并且 KuGouMusicApi 地址填的是你实际部署的地址。
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本
+      description: 应用中心显示的名称与版本号
+      placeholder: "fnmusic_kugou_pro 1.3.8"
+    validations:
+      required: true
+  - type: input
+    id: fnos
+    attributes:
+      label: 飞牛版本 / 设备
+      placeholder: "fnOS 0.9.x，x86 / ARM"
+    validations:
+      required: true
+  - type: input
+    id: kugouapi
+    attributes:
+      label: KuGouMusicApi 部署位置
+      description: 只写地址与端口，不要贴 token
+      placeholder: "http://127.0.0.1:8899 或 http://192.168.1.10:3000"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 哪个页面、点了什么、期望什么、实际什么
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: |
+        应用中心 → 本应用 → 日志；或 /vol1/@appcenter/fnmusic_kugou_pro/log/proxy.log 的相关片段。
+        **请先删掉 token / cookie / 密码**。
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 已确认
+      options:
+        - label: 已卸载旧版 fnmusic_ext_kugou
+        - label: 已重启过本应用
+        - label: 日志里没有粘贴凭据明文

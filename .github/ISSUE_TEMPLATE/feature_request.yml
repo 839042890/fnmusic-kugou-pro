@@ -1,0 +1,36 @@
+name: 功能建议
+description: 新功能、界面改进、兼容性诉求
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题
+      description: 先写场景，再写你期望的做法
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的做法
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 安装 / 升级
+        - 搜索 / 歌单
+        - 播放 / 音质
+        - 边播边存
+        - 设置页
+        - 平台兼容（ARM 等）
+        - 其他
+    validations:
+      required: true
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: 说明
+      options:
+        - label: 我知道本应用依赖自建 KuGouMusicApi，不内置任何账号或授权码
