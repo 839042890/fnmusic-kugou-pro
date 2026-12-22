@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 ai2ku (https://github.com/ai2ku/)
-# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
+# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro 独立维护；修改自 ai2ku/fnos-music-ext-kugou-fpk)
 #
 # fnmusic-pro 共享状态工具（被 cmd/main、cmd/stop_callback、cmd/uninstall_init、
 # cmd/uninstall_callback **source**，不单独执行）

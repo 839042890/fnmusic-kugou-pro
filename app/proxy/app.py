@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 ai2ku (https://github.com/ai2ku/)
-# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
+# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro 独立维护；修改自 ai2ku/fnos-music-ext-kugou-fpk)
 #
 # 本程序是自由软件：你可以按照 GNU 通用公共许可证（第 2 版或更高版本）
 # 的条件重新发布和/或修改它。完整许可证见仓库根目录 LICENSE 文件。
@@ -115,7 +115,7 @@ _ETC_DIR = _pkg_dir("TRIM_PKGETC", "etc", _INSTALL_DIR, alias_key="FNMUSIC_ETC_D
 _VAR_DIR = _pkg_dir("TRIM_PKGVAR", "var", _HOME, alias_key="FNMUSIC_VAR_DIR")
 _PKG_HOME_DIR = _pkg_dir("TRIM_PKGHOME", "home", _HOME, alias_key="FNMUSIC_PKG_HOME_DIR")
 
-# .env 位置：**只有配置目录**（1.0.0 分叉起不再回退安装目录，见 resolve_env_file）
+# .env 位置：**只有配置目录**（1.0.0 起不再回退安装目录，见 resolve_env_file）
 #
 # 例外：显式给了 `FNMUSIC_ENV_FILE`（绝对路径）就以它为准。
 # 为什么需要这个口子（P-02）：真机上跑测试时，本模块会加载
@@ -1047,7 +1047,7 @@ def resolve_env_file(create: bool = False) -> Path:
     若设置了 `FNMUSIC_ENV_FILE`（绝对路径），则以它为准 —— 读与写（设置页保存、
     扫码登录回写）都走这一个函数，所以覆盖点只有一处，不会出现"读一个、写另一个"。
 
-    1.0.0 分叉起这里不再有"安装目录旧 .env"的回退分支。依据：本分支以
+    1.0.0 起这里不再有"安装目录旧 .env"的回退分支。依据：本分支以
     fnmusic_ext_kugou **2.1.0** 为基线，2.1.0 起 .env 就在配置目录，
     不存在安装目录里的历史 .env（那是 2.1.1~2.1.2 自迭代期间的中间态，
     无迁移义务）。删掉回退同时也消掉了一类隐患：万一有人往安装目录里
@@ -5791,7 +5791,7 @@ async def lifespan(fastapi_app: FastAPI):
 
     created_upstream = False
 
-    # 1.0.0 分叉：这里原来做"升级后第一次启动把 .env 从安装目录搬到配置目录"。
+    # 1.0.0 起：这里不再做"升级后第一次启动把 .env 从安装目录搬到配置目录"。
     # 已删除 —— 本分支以 2.1.0 为基线，.env 一开始就在配置目录，无迁移义务。
 
     if getattr(fastapi_app.state, "upstream_client", None) is None:

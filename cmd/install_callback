@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 ai2ku (https://github.com/ai2ku/)
-# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
+# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro 独立维护；修改自 ai2ku/fnos-music-ext-kugou-fpk)
 # fnmusic-pro cmd/install_callback
 # 每步都写日志，便于诊断
 
@@ -255,7 +255,7 @@ fi
 #         .env 存在 & 向导值!=initValue → 采用向导值（用户主动改过）
 #    想改配置请优先用扩展设置页（POST /_ext/settings，即时生效、不用重装）。
 ENV_FILE="$ETC_DIR/.env"
-# 1.0.0 分叉起：**不再有任何"从安装目录迁移 .env"的逻辑**。
+# 1.0.0 起：**不再有任何"从安装目录迁移 .env"的逻辑**。
 # 依据：本分支以 fnmusic_ext_kugou 2.1.0 为基线，2.1.0 的 .env 本来
 # 就在配置目录，不存在"安装目录里的旧 .env"这种历史包袱（那是 2.1.1~2.1.2
 # 自迭代期间的问题，无迁移义务）。留着只会让人误以为还有旧数据要救。
@@ -473,7 +473,7 @@ mv -f "$ENV_TMP" "$ENV_FILE" 2>/dev/null || { echo "[install_callback] FAIL: 替
 chmod 600 "$ENV_FILE" 2>/dev/null || true
 echo "[install_callback] .env 写好 -> $ENV_FILE" >> "$LOGF"
 
-# 1.0.0 分叉起不再清理"安装目录里的旧 .env"——那条路径已不存在。
+# 1.0.0 起不再清理"安装目录里的旧 .env"——那条路径已不存在。
 # （原逻辑存在的意义是防"包内空模板下次升级又盖掉凭证"，而本分支的
 #  app.tgz 不含 .env，且无迁移义务，见上方注释。）
 

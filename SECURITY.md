@@ -76,7 +76,7 @@
 
 本项目以 **GPL-2.0-or-later** 发布，是对上游
 [`ai2ku/fnos-music-ext-kugou-fpk`](https://github.com/ai2ku/fnos-music-ext-kugou-fpk)
-的独立分叉（`fnmusic_kugou_pro`）。
+的独立项目（`fnmusic_kugou_pro`，独立维护）。
 
 - **同一份代码里的问题，若上游也存在**，我们会在修复后同步告知上游
   （见仓库内的披露记录）。

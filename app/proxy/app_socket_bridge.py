@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 ai2ku (https://github.com/ai2ku/)
-# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
+# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro 独立维护；修改自 ai2ku/fnos-music-ext-kugou-fpk)
 #
 # 本程序是自由软件：你可以按照 GNU 通用公共许可证（第 2 版或更高版本）
 # 的条件重新发布和/或修改它。完整许可证见仓库根目录 LICENSE 文件。

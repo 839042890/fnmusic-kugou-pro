@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro fork, 独立维护)
+# Copyright (C) 2026 星痕在此 (fnmusic_kugou_pro 独立维护；修改自 ai2ku/fnos-music-ext-kugou-fpk)
 """分叉改名回归测试 —— 扫描「即将打包的载荷」，不是整个工作区。
 
 为什么要区分：工作区里天然含旧名的地方很多（构建说明、分析报告、out/ 里的

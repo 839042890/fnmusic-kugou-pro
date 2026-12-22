@@ -9,7 +9,7 @@
   "apps": {
     "fnmusic_kugou_pro": {
       "display_name": "飞牛音乐酷狗增强",
-      "desc": "为飞牛音乐接入自建 KuGouMusicApi 作为外部音源，支持搜索、在线播放、歌词、封面、扫码登录、边播边存。零侵入 Unix Socket 接管架构，不修改飞牛官方 nginx、二进制或数据库。",
+      "desc": "为飞牛音乐接入自建 KuGouMusicApi 作为外部音源，支持搜索、在线播放、歌词、封面、扫码登录、边播边存。零侵入 Unix Socket 接管架构，不修改飞牛官方 nginx、二进制或数据库。独立项目（fnmusic_kugou_pro）：扫码登录、图形设置页与连通性探测、可复现构建与 CI；与旧版 fnmusic_ext_kugou 不共存（请先卸载旧版）。",
       "platform": ["x86"],
       "categories": ["影音娱乐"],
       "icon_url": "https://raw.githubusercontent.com/839042890/fnmusic-kugou-pro/main/ICON.PNG",
