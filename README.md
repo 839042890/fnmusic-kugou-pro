@@ -13,8 +13,9 @@
 
 **开源 · 酷狗单音源 · 自建 KuGouMusicApi · 无授权码 · 零侵入 socket 接管**
 
-<!-- 截图待补：docs/settings-1.3.8-light-1200.png / dark-1200 / light-375 / dark-375
-     需要已登录 NAS 的浏览器抓取；未生成前不写 <img>，避免死链。 -->
+![设置页 · 连接与音源（浅色）](docs/settings-1.3.8-light-1200.png)
+
+<!-- 待补：深色 × 1200、深色 × 375；浅色 × 375 已生成 docs/settings-1.3.8-light-375.png -->
 
 ---
 
