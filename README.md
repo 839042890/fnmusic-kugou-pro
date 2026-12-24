@@ -12,7 +12,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-fnOS%20x86-green.svg)]()
-![Version](https://img.shields.io/badge/version-1.3.8-orange.svg)
+![Version](https://img.shields.io/badge/version-1.3.9-orange.svg)
 
 **开源 · 酷狗单音源 · 自建 KuGouMusicApi · 无授权码 · 零侵入 socket 接管**
 
@@ -413,6 +413,7 @@ sudo FNMUSIC_ADOPT_WIZARD=1 appcenter-cli install-fpk fnmusic_kugou_pro-*.fpk
 
 | 版本 | 要点 |
 |---|---|
+| **1.3.9** | **会员展示与加固**：新增概念版会员剩余天数只读展示；移除 `GET ?save=1` 兼容写入（GET 返回 405 + `Allow: POST`）；保存提示统一为立即生效；网关桥接 socket 收紧 `600 root:root` |
 | **1.3.8** | **转码修复**：官方 App 开启转码时在线歌曲不再每首跳过（在线曲目 POST /track/transcode 直接回 ready，客户端走 /track/stream）；新增 CI 工作流与 CI 文档 |
 | **1.3.7** | **加固与一致性**：在线收藏目录留空即显示空；socket 权限 666→660 root:www-data（带自动回滚）；依赖锁版本+sha256；设置页两处历史结构错误修复 |
 | **1.3.6** | **可装性修复**：设置页新增「测试连接」四态探测（`ok` / `not_kugou` / `unreachable` / `unconfigured`）；音源地址不再预填 8899，未配置显示「未配置」；搜索默认上限 **480→150**（可覆盖）；徽标统一中文、关闭时显示「已关闭」；向导默认音质统一 `high` |

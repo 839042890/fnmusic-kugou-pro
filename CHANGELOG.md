@@ -25,6 +25,21 @@
 
 ---
 
+## [1.3.9] — 2026-12-25
+
+### 新增
+- **概念版会员剩余天数只读展示（F-11）**：设置页「KuGou 登录」卡片新增一行，只读显示概念版会员剩余 X 天 / 今天到期 / 已过期 / 读取失败；未登录或非概念版隐藏整行；`GET /_ext/kugou/vip` 带同源校验，缓存 600s（失败 60s），不写 `.env`、不读青龙任务。
+
+### 安全加固
+- **移除 `GET /_ext/settings?save=1` 兼容写入分支（P-31）**：网关别名与直连前缀的 GET 均返回 `405`（`Allow: POST`），不再写配置；写入只走 POST。
+- **网关桥接 socket 收紧为 `600 root:root`（P-32）**：`fnmusic_kugou_pro.sock` 仅 root 的 `trim_http_cgi` 可连；chmod 失败写 warning 日志；升级重启后生效。
+
+### 修复
+- **保存提示文案改为立即生效（P-33）**：设置页两处提示、未配置地址提示与后端保存返回消息不再提示重启扩展；保存配置即时更新内存 `CONF`。
+
+### 测试
+- 新增 `tests/test_kugou_vip_days.py`（41 项）；`test_settings_post.py`、`test_settings_empty_url.py` 同步 P-31/P-33；`test_bridge_content_length.py`、`test_rebrand.py` 通过。
+
 ## [1.3.8] — 2026-12-22
 
 ### 修复

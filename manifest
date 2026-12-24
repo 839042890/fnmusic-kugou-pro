@@ -1,5 +1,5 @@
 appname               = fnmusic_kugou_pro
-version               = 1.3.8
+version               = 1.3.9
 display_name          = 飞牛音乐酷狗增强
 desc                  = 为飞牛音乐接入自建 KuGouMusicApi 作为外部音源，支持搜索、在线播放、歌词、边播边存。零侵入 Unix Socket 接管架构，不修改飞牛官方 nginx、二进制或数据库。本应用是独立项目（fnmusic_kugou_pro）：扫码登录、图形设置页与连通性探测、可复现构建与 CI；与旧版 fnmusic_ext_kugou 不共存（请先卸载旧版）。
 maintainer            = 星痕在此
@@ -10,5 +10,5 @@ os_min_version        = 1.2.0
 install_dep_apps      = trim.music:python312
 desktop_uidir         = ui
 desktop_applaunchname = fnmusic_kugou_pro.main
-changelog             = 1.3.8: 修复官方 App 开启转码时在线歌曲每首跳过——在线曲目的 POST /track/transcode 不再透传，直接回 ready 并让客户端走 /track/stream（本地/未知曲目行为不变）；新增 GitHub Actions 测试工作流（test_pipeline 标 flaky）；新增 GitHub Actions 测试工作流与 CI 文档；README/FAQ 已知限制第 3 条按实测重写；本包为独立项目，版本号独立计数
-checksum              = 6b2111aab26b9540bd7d461de4d8e530
+changelog             = 1.3.9: 概念版会员剩余天数只读展示（F-11）；移除设置接口 GET ?save=1 兼容写入，GET 返回 405 + Allow: POST（P-31）；保存提示统一为立即生效（P-33）；网关桥接 socket 权限收紧 600 root:root（P-32）。本包为独立项目，版本号独立计数
+checksum              = b91baf717630cddd3f29d64fce6dfc16

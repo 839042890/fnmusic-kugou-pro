@@ -25,6 +25,18 @@
       "is_docker": false,
       "service_port": "",
       "releases": {
+        "1.3.9": {
+          "changelog": "概念版会员剩余天数只读展示（F-11）；移除 GET ?save=1 兼容写入（405 + Allow: POST，P-31）；保存提示统一为立即生效（P-33）；网关桥接 socket 收紧 600 root:root（P-32）。",
+          "updated_at": "2026-12-25T05:24:09+08:00",
+          "os_min_version": "1.2.0",
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/839042890/fnmusic-kugou-pro/releases/download/v1.3.9/fnmusic_kugou_pro-1.3.9.fpk",
+              "sha256": "9931c36c8bf75761a03955851bdf05512da239662102aea247bf21b99b9c8ad4",
+              "size": 777920
+            }
+          }
+        },
         "1.3.8": {
           "changelog": "修复官方 App 开启转码时在线歌曲每首跳过（在线曲目 POST /track/transcode 不再透传，直接回 ready，客户端改走 /track/stream）；新增 GitHub Actions 测试工作流；文档同步。",
           "updated_at": "2026-12-22T11:24:42+08:00",
