@@ -6,7 +6,7 @@ P-08 背景：settings.html 的三处保存原本用 `jget('/_ext/settings?save=
   1. 三处保存真的走 POST，且 qs 里不再带 save=1
   2. `post()` 对 JSON 响应（含 400 的 `{"status":"error","message":...}`）要能读，
      否则非法 kugou_url 的人话提示会退化成 "HTTP 400"
-  3. 后端 `?save=1` 兼容分支**必须保留**（旧前端/书签还在用）—— 这是反向断言
+  3. 后端 GET `?save=1` 兼容写入分支已移除（P-31，1.3.9）：GET 返回 405 且不写 .env，写入只走 POST
 
 P-07 前端：`/_ext/login/status` 新增 `token_invalid`，设置页要能显示
 「登录已失效，请重新扫码」并把扫码按钮放出来，否则用户无法自救。
@@ -119,9 +119,15 @@ def s04():
 
 
 def s05():
-    # 后端 GET ?save=1 兼容分支必须还在（网关前缀 + 直连前缀各一处）
-    n = APP_PY.count('request.query_params.get("save") == "1"')
-    assert n == 2, f"save=1 兼容分支应保留 2 处，实际 {n}"
+    # P-31：GET ?save=1 不再有写入分支；两条 GET 路由都显式返回 405
+    for fn in ("get_settings_gateway", "get_settings"):
+        i = APP_PY.find(f"async def {fn}(request: Request):")
+        assert i != -1, f"找不到 {fn}"
+        j = APP_PY.find("@app.", i + 10)
+        seg = APP_PY[i:j if j > i else i + 800]
+        assert "save" in seg and "status_code=405" in seg, f"{fn} 缺 GET ?save=1 的 405 拒绝"
+        assert 'headers={"Allow": "POST"}' in seg, f"{fn} 的 405 缺 Allow: POST"
+        assert "_save_settings_impl" not in seg, f"{fn} 仍可能写配置"
 
 
 def s06():
@@ -146,13 +152,20 @@ def r01():
 
 
 def r02():
-    # 旧前端兼容：GET ?save=1 仍要生效
+    # P-31：GET ?save=1 已移除：网关别名与直连前缀均 405，且不写 .env
+    before = ENV_FILE.read_text(encoding="utf-8")
     async def go():
         async with _client() as c:
-            return await c.get("/app/fnmusic_kugou_pro/_ext/settings?save=1&kugou_quality=128")
-    r = asyncio.run(go())
-    assert r.status_code == 200 and r.json().get("status") == "ok", r.text
-    assert "FNMUSIC_KUGOU_QUALITY=128" in ENV_FILE.read_text(encoding="utf-8")
+            r1 = await c.get("/app/fnmusic_kugou_pro/_ext/settings?save=1&kugou_quality=128")
+            r2 = await c.get("/_ext/settings?save=1&kugou_quality=128")
+            return r1, r2
+    r1, r2 = asyncio.run(go())
+    for r in (r1, r2):
+        assert r.status_code == 405, f"{r.status_code}: {r.text}"
+        assert r.headers.get("allow") == "POST", r.headers
+        assert r.json().get("status") == "error", r.text
+    assert ENV_FILE.read_text(encoding="utf-8") == before, "GET ?save=1 不应写入 .env"
+    assert "FNMUSIC_KUGOU_QUALITY=128" not in before
 
 
 def r03():
@@ -256,7 +269,7 @@ case("S01 三处保存均走 POST", s01)
 case("S02 不再用 GET 提交写操作", s02)
 case("S03 post() 有 JSON 响应分支", s03)
 case("S04 前端有 token_invalid 分支与提示", s04)
-case("S05 后端 ?save=1 兼容分支仍在（反向断言）", s05)
+case("S05 后端 GET ?save=1 写入分支已移除（两条 GET 均 405）", s05)
 case("S06 login_status 真调探活", s06)
 def _slice(name, nxt):
     i = HTML.find(name)
@@ -597,7 +610,7 @@ def f07():
 
 case("F07 fav_dir hint 单层 + placeholder 不硬编码路径", f07)
 case("R01 POST 保存生效并落 .env", r01)
-case("R02 GET ?save=1 仍生效（旧前端兼容）", r02)
+case("R02 GET ?save=1 已移除：405 且不写 .env", r02)
 case("R03 非法 URL 返回 400 + JSON 人话", r03)
 case("R04 直连前缀 POST 可用", r04)
 case("S07 六个布尔项都是 checkbox + label for + === 渲染", s07)
@@ -643,18 +656,24 @@ case("F03 页面空框 + 默认目录 placeholder + hint 同写法", f03)
 
 
 def f09():
-    """1.3.7 ⑤：需要重启才生效的提示语统一成同一句「保存后需重启扩展应用生效。」
+    """P-33（1.3.9）：保存即热生效，旧的「重启扩展应用」过时文案已全部移除。
 
-    同一页里出现「保存后请重启扩展应用…」「改完需重启扩展应用生效」两种说法，
-    用户会怀疑是不是哪一项不用重启。统一成一句，其余「无需重启」的说明保留。
+    保存请求会立即更新内存 CONF，且 README 写「保存即生效（无需重启）」；
+    这里锁住前端提示与后端返回消息都不再要求用户重启。
     """
-    need = [m.start() for m in re.finditer(r'保存后需重启扩展应用生效', HTML)]
-    assert len(need) >= 2, f"应至少两处提示（音源配置 / 进阶设置），实际 {len(need)}"
-    for bad in ("保存后请重启", "改完需重启"):
-        assert bad not in HTML, f"残留不一致写法：{bad}"
+    # 旧固定说法用拼接构造，避免本断言自身干扰全仓 grep 残留检查
+    old_phrases = ("保存后" + "需重启扩展应用生效", "请重启" + "扩展应用生效",
+                   "保存后" + "请重启", "改完" + "需重启", "保存后" + "重启扩展才生效")
+    for bad in old_phrases:
+        assert bad not in HTML, f"前端残留旧文案：{bad}"
+        assert bad not in APP_PY, f"后端残留旧文案：{bad}"
+    assert HTML.count("保存后立即生效，无需重启扩展应用。") >= 2, \
+        f"前端应有音源配置/进阶设置两处「保存后立即生效」提示，实际 {HTML.count('保存后立即生效，无需重启扩展应用。')}"
+    assert "配置已保存并立即生效" in APP_PY, "后端保存消息未改为已生效"
+    assert "保存后生效" in HTML, "未配置地址的提示仍应说明保存后生效"
 
 
-case("F09 重启提示文案统一", f09)
+case("F09 保存即生效文案（P-33）", f09)
 
 print(f"test_settings_post: PASS={len(PASS)} FAIL={len(FAIL)}")
 for name, err in FAIL:

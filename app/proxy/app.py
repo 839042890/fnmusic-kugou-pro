@@ -10687,6 +10687,7 @@ async def login_qr_check(key: str):
         
         # 刚换了凭证：探活结论必须作废，否则旧缓存会让设置页继续显示"已失效"
         kugou_source.invalidate_login_probe()
+        invalidate_vip_cache()
         
         return JSONResponse({
             "status": "authenticated",
@@ -10765,6 +10766,7 @@ async def login_logout():
     })
     # 退出后不能留着上一次的探活结论
     kugou_source.invalidate_login_probe()
+    invalidate_vip_cache()
     
     # 清除 .env 中的凭证（统一入口：原子替换 + chmod 600）
     cleared = {k: "" for k in (
@@ -10810,6 +10812,70 @@ async def gateway_healthz(request: Request):
         upstream_status = "unknown"
         kugou_status = "unknown"
     return JSONResponse({"ok": True, "upstream": upstream_status, "kugou": kugou_status, "gateway": "ok"})
+
+
+# 概念版会员剩余天数：设置页用。成功缓存 600s；失败缓存 60s，避免打爆上游。
+_VIP_CACHE_TTL_OK_S = 600.0
+_VIP_CACHE_TTL_FAIL_S = 60.0
+_vip_cache: dict[str, Any] = {"at": 0.0, "ttl": 0.0, "result": None}
+
+
+def invalidate_vip_cache() -> None:
+    """清会员天数缓存：扫码换凭证 / 退出登录后必须调用。"""
+    _vip_cache.update({"at": 0.0, "ttl": 0.0, "result": None})
+
+
+def _vip_payload(r: dict) -> dict:
+    """对外只给 ok/state/days_left；detail 只进日志不出口（防止带出上游原文）。"""
+    ok = bool(r.get("ok"))
+    return {
+        "ok": ok,
+        "state": r.get("state") if ok else "unavailable",
+        "days_left": int(r["days_left"]) if ok and r.get("days_left") is not None else None,
+    }
+
+
+_VIP_CROSS_SITE_REJECT = {
+    "status": "error",
+    "code": "cross_site_rejected",
+    "message": "拒绝跨站来源的读取请求",
+}
+
+
+@app.get("/_ext/kugou/vip")
+async def ext_kugou_vip(request: Request):
+    if not _pm_same_origin(request):
+        return JSONResponse(_VIP_CROSS_SITE_REJECT, status_code=403)
+    now = time.monotonic()
+    cached = _vip_cache["result"]
+    if cached is not None and (now - _vip_cache["at"]) < _vip_cache["ttl"]:
+        return JSONResponse(_vip_payload(cached))
+    try:
+        result = await kugou_source.fetch_vip_days()
+    except Exception as e:  # 兜底：任何意外都按读取失败处理，不当 500
+        result = {"ok": False, "state": "unavailable", "days_left": None,
+                  "detail": f"{type(e).__name__}: {e}"}
+    if not isinstance(result, dict):
+        result = {"ok": False, "state": "unavailable", "days_left": None,
+                  "detail": "bad result"}
+    if not result.get("ok"):
+        logger.warning("[KUGOU][VIP] state=unavailable detail=%s",
+                       str(result.get("detail") or "")[:120])
+    else:
+        logger.info("[KUGOU][VIP] state=%s days=%s",
+                    result.get("state"), result.get("days_left"))
+    ok = bool(result.get("ok"))
+    _vip_cache.update({
+        "at": time.monotonic(),
+        "ttl": _VIP_CACHE_TTL_OK_S if ok else _VIP_CACHE_TTL_FAIL_S,
+        "result": result,
+    })
+    return JSONResponse(_vip_payload(result))
+
+
+@app.get("/app/fnmusic_kugou_pro/_ext/kugou/vip")
+async def gateway_kugou_vip(request: Request):
+    return await ext_kugou_vip(request)
 
 
 @app.get("/app/fnmusic_kugou_pro/_ext/login/qr/create")
@@ -10871,11 +10937,13 @@ def _settings_payload() -> dict:
 
 @app.get("/app/fnmusic_kugou_pro/_ext/settings")
 async def get_settings_gateway(request: Request):
-    # GET 保存模式：在 POST 被拦截时提供等价的写入路径，
-    # 参数与 POST 表单一致。
-    if (request.query_params.get("save") == "1"):
-        form = {k: v for k, v in request.query_params.items() if k not in ("save",)}
-        return await _save_settings_impl(form)
+    # P-31：GET ?save=1 兼容写入分支已移除，写入只走 POST。
+    if request.query_params.get("save") == "1":
+        return JSONResponse(
+            {"status": "error", "message": "保存配置请使用 POST /_ext/settings；GET ?save=1 已移除"},
+            status_code=405,
+            headers={"Allow": "POST"},
+        )
     return JSONResponse(_settings_payload())
 
 
@@ -10908,9 +10976,13 @@ async def save_settings_gateway(request: Request):
 
 @app.get("/_ext/settings")
 async def get_settings(request: Request):
-    if (request.query_params.get("save") == "1"):
-        form = {k: v for k, v in request.query_params.items() if k not in ("save",)}
-        return await _save_settings_impl(form)
+    # P-31：GET ?save=1 兼容写入分支已移除，写入只走 POST。
+    if request.query_params.get("save") == "1":
+        return JSONResponse(
+            {"status": "error", "message": "保存配置请使用 POST /_ext/settings；GET ?save=1 已移除"},
+            status_code=405,
+            headers={"Allow": "POST"},
+        )
     return JSONResponse(_settings_payload())
 
 
@@ -11120,10 +11192,10 @@ async def _save_settings_impl(form):
         return JSONResponse({"status": "error", "message": "保存失败: 写入 .env 出错，详见扩展日志"}, status_code=500)
 
     # 落点校验只做提示，不阻断保存：目录是用户自己填的，写盘前还会再校验一次。
-    msg = "配置已保存，请重启扩展应用生效"
+    msg = "配置已保存并立即生效"
     if CONF.get("save_enabled"):
         _dir, _err = resolve_save_dir()
-        msg = ("配置已保存，请重启扩展应用生效；边播边存落点：" + _dir) if _dir else ("配置已保存，但边播边存目录不可用：" + _err)
+        msg = ("配置已保存并立即生效；边播边存落点：" + _dir) if _dir else ("配置已保存，但边播边存目录不可用：" + _err)
     return JSONResponse({"status": "ok", "message": msg})
 
 

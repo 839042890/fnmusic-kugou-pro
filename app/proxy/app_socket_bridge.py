@@ -279,9 +279,9 @@ def main() -> int:
             pass
     server = ThreadingServer(LISTEN_SOCK, None)
     try:
-        os.chmod(LISTEN_SOCK, 0o666)
-    except OSError:
-        pass
+        os.chmod(LISTEN_SOCK, 0o600)
+    except OSError as e:
+        log.warning("[BRIDGE] chmod 0o600 failed: %s", e)
     log.info("listening %s -> %s", LISTEN_SOCK, UPSTREAM_SOCK)
     try:
         server.serve_forever()

@@ -19,8 +19,10 @@
 from __future__ import annotations
 
 import asyncio
-import logging
+import datetime as _dt
 import json
+import logging
+import math
 import re
 import time
 from typing import Any
@@ -2199,3 +2201,123 @@ async def fetch_collection_tracks(gcid: int | str, page: int = 1, size: int = 10
     logger.warning("[KUGOU][FEED_COLLECTION_TRACKS] gcid=%s page=%s size=%s got=%d total=%s",
                    ident, page, size, len(items), total)
     return {"items": items, "total": total, "page": page, "pagesize": size, "collection_id": ident}
+
+
+# ============================================================
+# 概念版会员剩余天数（GET /user/vip/detail）
+# ============================================================
+# F-11 只做「概念版会员」：只认 data.busi_vip[] 里 busi_type=='concept' 的条目；
+# 普通 vip / svip / tvip 等其他 busi_type 一律忽略（不算概念版）。
+# 顶层 data.vip_end_time / data.m_end_time 是普通 VIP 的旧值（实测还是 2020 年），
+# **禁止**拿来兜底。
+#
+# 状态口径（定稿）：
+#   none        没有任何 concept 条目；或所有 concept 均不满足「is_vip==1 且 end>=now」，
+#               且未触发 expired（即最晚 end>=now）
+#   expired     最晚 end < now（is_vip 不影响）
+#   today       有 is_vip==1 且 end>=now 的条目，end 落在本地今天（含恰好 == now）
+#   active      有 is_vip==1 且 end>=now 的条目，end 在明天及以后（取最晚）
+#   unavailable 无 token / 网络或信封错误 / data、busi_vip 缺失或类型不对 /
+#               concept 条目缺 is_vip（或非数字）/ 缺或坏 vip_end_time
+# 优先级：is_vip==1 且 end>=now 的最晚条目优先于 is_vip=0 的未来日期——
+#   is_vip=0 的未来日期不参与 active/today（即 is_vip==0 且 end 未来 → none）。
+#   判定顺序：先判 expired（最晚 end < now，is_vip 不影响），再在 is_vip==1 且 end>=now 里取最晚。
+# 实测（2026-12-25 真实账号）：busi_vip 2 条 concept 均 is_vip=1，无 is_vip=0 条目；
+#   is_vip=0 分支按上述兜底规则处理。
+_VIP_TIMEOUT_S = 10.0
+_VIP_TIME_FMT = "%Y-%m-%d %H:%M:%S"
+
+
+def _vip_unavailable(detail: str) -> dict:
+    return {"ok": False, "state": "unavailable", "days_left": None, "detail": detail}
+
+
+def _vip_seconds_left(end: _dt.datetime, now: _dt.datetime) -> float:
+    naive = end.tzinfo is None and now.tzinfo is None
+    aware = end.tzinfo is not None and now.tzinfo is not None
+    if naive or aware:
+        return (end - now).total_seconds()
+    return (end.replace(tzinfo=None) - now.replace(tzinfo=None)).total_seconds()
+
+
+def _parse_vip_body(body: Any, now: _dt.datetime) -> dict:
+    """解析上游回包。返回 fetch_vip_days 的 dict；字段缺失/坏数据一律 unavailable。"""
+    if not isinstance(body, dict):
+        return _vip_unavailable("bad json")
+    st = body.get("status")
+    ec = body.get("error_code")
+    if st not in (1, 200) or ec not in (0, None):
+        return _vip_unavailable(f"status={st} error_code={ec}")
+    data = body.get("data")
+    if not isinstance(data, dict):
+        return _vip_unavailable("no data")
+    items = data.get("busi_vip")
+    if not isinstance(items, list):
+        return _vip_unavailable("no busi_vip")
+
+    concept_items = [it for it in items
+                     if isinstance(it, dict) and str(it.get("busi_type") or "") == "concept"]
+    if not concept_items:
+        return {"ok": True, "state": "none", "days_left": None, "detail": "no concept entry"}
+
+    parsed = []
+    for it in concept_items:
+        raw_vip = it.get("is_vip")
+        if isinstance(raw_vip, bool) or not isinstance(raw_vip, (int, float)):
+            return _vip_unavailable("concept bad is_vip")
+        raw_end = it.get("vip_end_time")
+        raw = str(raw_end).strip() if raw_end is not None else ""
+        if not raw:
+            return _vip_unavailable("concept no vip_end_time")
+        try:
+            end = _dt.datetime.strptime(raw, _VIP_TIME_FMT)
+        except (TypeError, ValueError):
+            return _vip_unavailable("concept bad vip_end_time")
+        parsed.append((int(raw_vip), end, raw))
+
+    latest = max(e for _, e, _ in parsed)
+    if latest < now:
+        return {"ok": True, "state": "expired", "days_left": 0, "detail": "latest end passed"}
+
+    active = [(e) for v, e, _ in parsed if v == 1 and e >= now]
+    if not active:
+        # concept 存在但全部 is_vip!=1，且没有任何已过期以外的情况 → 无活跃概念版
+        return {"ok": True, "state": "none", "days_left": None, "detail": "no active concept"}
+    end = max(active)
+    detail = f"end={end.strftime(_VIP_TIME_FMT)}"
+    if end.date() == now.date():
+        return {"ok": True, "state": "today", "days_left": 0, "detail": detail}
+    secs = _vip_seconds_left(end, now)
+    days = max(1, math.ceil(secs / 86400.0))
+    return {"ok": True, "state": "active", "days_left": days, "detail": detail}
+
+
+async def fetch_vip_days(now: _dt.datetime | None = None) -> dict:
+    """查概念版会员到期时间与剩余天数（KuGouMusicApi：GET /user/vip/detail）。
+
+    返回（字段只有 ok / state / days_left；detail 仅供内部日志，不出口）：
+      {"ok": True, "state": "active" | "today" | "expired" | "none", "days_left": N|0|None}
+      {"ok": False, "state": "unavailable", "days_left": None, "detail": "<短原因>"}
+
+    天数口径：active 为 ceil((end-now)/86400)；today/expired 为 0；none/unavailable 为 None。
+    now 必须为 naive 本地时间；不传则取本地当前时间。
+    """
+    if not str(CFG.get("kugou_token") or "").strip():
+        return _vip_unavailable("no token")
+    if now is None:
+        now = _dt.datetime.now()
+    try:
+        async with _client() as c:
+            r = await c.get("/user/vip/detail", timeout=_VIP_TIMEOUT_S)
+        if r.status_code != 200:
+            return _vip_unavailable(f"http={r.status_code}")
+        try:
+            body = r.json()
+        except Exception:
+            return _vip_unavailable("bad json")
+        result = _parse_vip_body(body, now)
+    except Exception as e:  # 超时 / 连不上 / DNS 等
+        return _vip_unavailable(f"{type(e).__name__}: {e}")
+    logger.info("[KUGOU][VIP] state=%s days=%s detail=%s",
+                result.get("state"), result.get("days_left"), result.get("detail"))
+    return result

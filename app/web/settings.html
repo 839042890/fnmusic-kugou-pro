@@ -151,15 +151,16 @@ input[type=text]::placeholder{color:var(--text-4)}
 <select id="kugou_quality">
 <option value="high">最高（自动选择可用最高音质）</option><option value="320">320 kbps（需要酷狗 VIP）</option><option value="128">128 kbps（省流量）</option><option value="64">64 kbps（保底）</option>
 </select></div>
-<div class="field"><div class="row"><div class="txt"><label for="kugou_enabled">启用 KuGou 音源</label><div class="hint">关闭后搜索与播放不再使用酷狗源</div><div class="hint" id="kugou-enabled-warn" style="display:none">⚠ 未配置地址：填好上面的 API 地址并保存后重启扩展才生效</div></div><input type="checkbox" id="kugou_enabled" name="kugou_enabled" class="switch" role="switch"></div></div>
+<div class="field"><div class="row"><div class="txt"><label for="kugou_enabled">启用 KuGou 音源</label><div class="hint">关闭后搜索与播放不再使用酷狗源</div><div class="hint" id="kugou-enabled-warn" style="display:none">⚠ 未配置地址：填好上面的 API 地址并保存后生效</div></div><input type="checkbox" id="kugou_enabled" name="kugou_enabled" class="switch" role="switch"></div></div>
 <div class="btns"><button type="button" class="btn btn-primary" id="btn-save-main" disabled onclick="saveMainOpts()">保存配置</button><button type="button" class="btn btn-secondary" id="btn-refresh-main" onclick="loadAll()">刷新</button></div>
-<div class="hint">保存后需重启扩展应用生效。</div>
+<div class="hint">保存后立即生效，无需重启扩展应用。</div>
 </div>
 
 <div class="card" data-tab-card="tab-1">
 <h2>KuGou 登录</h2>
 <div class="row"><span class="k">登录状态</span><span class="v"><span class="badge off" id="login-badge">未登录</span></span></div>
 <div class="row" id="login-userid" style="display:none"><span class="k">用户ID</span><span class="v" id="login-userid-val"></span></div>
+<div class="row" id="kugouVipRow" style="display:none"><span class="k">概念版会员</span><span class="v" id="kugouVipLine"></span></div>
 <div class="btns"><button type="button" class="btn btn-primary" id="btn-login" onclick="showQRLogin()">扫码登录</button><button type="button" class="btn btn-danger" id="btn-logout" onclick="doLogout()" style="display:none">退出登录</button></div>
 <div class="hint" id="login-invalid-hint" style="display:none">登录已失效，请重新扫码</div>
 <div class="qrbox" id="qr-login-container" style="display:none"><div id="qr-image" style="margin-bottom:12px"></div><div id="qr-status">正在生成二维码...</div></div>
@@ -193,7 +194,7 @@ input[type=text]::placeholder{color:var(--text-4)}
 <div class="field"><label for="save_max_bytes">单曲归档体积上限（MiB）</label><input type="text" id="save_max_bytes" inputmode="decimal" placeholder="512"><div class="hint">超过这个体积的歌曲不再归档</div></div>
 <div class="field"><label for="save_timeout_s">单曲归档超时（秒）</label><input type="text" id="save_timeout_s" placeholder="300"></div>
 <div class="btns"><button type="button" class="btn btn-primary" id="btn-save-advanced" disabled onclick="saveAdvancedOpts()">保存进阶设置</button></div>
-<div class="hint">进阶项一般不用改。保存后需重启扩展应用生效。</div>
+<div class="hint">进阶项一般不用改。保存后立即生效，无需重启扩展应用。</div>
 </div>
 
 <div class="card" data-tab-card="tab-3">
@@ -341,7 +342,9 @@ document.getElementById('save_timeout_s').value=(d.save_timeout_s===undefined?''
 }
 async function loadSaveOpts(){const d=await fetchSettings();if(d)renderSaveOpts(d);}
 async function refreshSettings(){const d=await fetchSettings(true);if(d){renderSettings(d);renderSaveOpts(d);setSaveEnabled(true);}else{setSaveEnabled(false);document.getElementById('save-dir-hint').textContent='读取设置失败，请点刷新重试';}}
-async function loadLogin(){try{const d=await jget('/_ext/login/status');const b=document.getElementById('login-badge');const hint=document.getElementById('login-invalid-hint');const uid=document.getElementById('login-userid');const ulv=document.getElementById('login-userid-val');const bl=document.getElementById('btn-login');const bo=document.getElementById('btn-logout');if(d.status==='logged_in'){b.className='badge on';b.textContent='已登录';uid.style.display='flex';ulv.textContent=d.userid||'';bl.style.display='none';bo.style.display='inline-block';hint.style.display='none';}else if(d.status==='token_invalid'){b.className='badge warn';b.textContent='登录已失效';uid.style.display='flex';ulv.textContent=d.userid||'';bl.style.display='inline-block';bo.style.display='inline-block';hint.style.display='block';}else{b.className='badge off';b.textContent='未登录';uid.style.display='none';bl.style.display='inline-block';bo.style.display='none';hint.style.display='none';}}catch(e){}}
+function showKugouVipRow(show){const row=document.getElementById('kugouVipRow');if(row)row.style.display=show?'flex':'none';}
+async function loadKugouVip(){const el=document.getElementById('kugouVipLine');if(!el)return;try{const d=await jget('/_ext/kugou/vip');const st=d&&d.state;if(st==='active'){el.textContent='剩余 '+d.days_left+' 天';showKugouVipRow(true);}else if(st==='today'){el.textContent='今天到期';showKugouVipRow(true);}else if(st==='expired'){el.textContent='已过期';showKugouVipRow(true);}else if(st==='none'){el.textContent='';showKugouVipRow(false);}else{el.textContent='读取失败';showKugouVipRow(true);}}catch(e){el.textContent='读取失败';showKugouVipRow(true);}}
+async function loadLogin(){showKugouVipRow(false);try{const d=await jget('/_ext/login/status');const b=document.getElementById('login-badge');const hint=document.getElementById('login-invalid-hint');const uid=document.getElementById('login-userid');const ulv=document.getElementById('login-userid-val');const bl=document.getElementById('btn-login');const bo=document.getElementById('btn-logout');if(d.status==='logged_in'){b.className='badge on';b.textContent='已登录';uid.style.display='flex';ulv.textContent=d.userid||'';bl.style.display='none';bo.style.display='inline-block';hint.style.display='none';loadKugouVip();}else if(d.status==='token_invalid'){b.className='badge warn';b.textContent='登录已失效';uid.style.display='flex';ulv.textContent=d.userid||'';bl.style.display='inline-block';bo.style.display='inline-block';hint.style.display='block';}else{b.className='badge off';b.textContent='未登录';uid.style.display='none';bl.style.display='inline-block';bo.style.display='none';hint.style.display='none';}}catch(e){}}
 async function loadAll(){hideMsg();await Promise.all([loadHealth(),refreshSettings(),loadLogin(),loadPlaylistCatalog(false).then(function(d){renderOnlineFavSelectors(d);})]);}
 // 三处保存共用：置灰按钮 → 发 POST → 显示后端人话 → 成功后回读（失败保留用户输入）
 async function savePatch(send,btnId){const btn=document.getElementById(btnId);if(btn)btn.disabled=true;try{const d=await send();show(d.status==='ok'?'ok':'err',d.message||'已保存');if(d.status==='ok')setTimeout(function(){if(!document.getElementById('msg').classList.contains('err'))loadAll();},800);}catch(e){show('err','保存失败：'+e.message);}finally{if(btn)btn.disabled=false;}}

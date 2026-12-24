@@ -138,7 +138,7 @@ PYTHONDONTWRITEBYTECODE=1 "$PY" tests/test_save.py
 | `tests/test_marker_dir.py` | 默认 marker 目录在曲库落盘目录下、目录权限、覆盖安装删掉安装目录后仍认得已归档。 |
 | `tests/test_save.py` | Range 解析、覆盖度合并、`save_enabled` 阴性对照、`.env` 写入安全、设置回读白名单。 |
 | `tests/test_pipeline.py` | 真实 HTTP 路由下的边播边存：首次播放归档、二次播放本地优先、中途断开不归档、分块 Range 覆盖后归档。 |
-| `tests/test_settings_post.py` | 设置保存走 POST / JSON 错误提示 / `?save=1` 兼容；1.3.7 起新增 F04-F09：卡片收支对平、真实 DOM（有 headless chromium 才跑）、**HTMLParser 栈检查（unclosed=[] 且无 mismatch）**、fav_dir hint 单层且 placeholder 不硬编码路径、fav_dir 带空白时保存后即时生效与重启后一致、重启提示文案统一。 |
+| `tests/test_settings_post.py` | 设置保存走 POST / JSON 错误提示 / GET `?save=1` 已移除（405）；1.3.7 起新增 F04-F09：卡片收支对平、真实 DOM（有 headless chromium 才跑）、**HTMLParser 栈检查（unclosed=[] 且无 mismatch）**、fav_dir hint 单层且 placeholder 不硬编码路径、fav_dir 带空白时保存后即时生效与重启后一致、保存即生效文案（P-33）。 |
 | `tests/test_install_callback.py` | 第 6 节静态校验 requirements.lock（钉版本 + sha256、install_callback 优先 lock、回退档不带 `--require-hashes` 但保留 `--only-binary`）；第 7 节**联网真实安装**：全新临时 venv `--require-hashes` 安装 rc=0 且版本与 lock 一致，改一位 hash 后强制重装必败。 |
 
 ### 3.2 故障注入与阴性对照

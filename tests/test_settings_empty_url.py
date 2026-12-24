@@ -153,14 +153,15 @@ def p07():
 
 
 def p08():
-    """GET ?save=1 走同一实现，空值也应放行（旧前端兼容路径不能落下）。"""
+    """P-31：GET ?save=1 已移除，返回 405 且不写 .env（旧前端兼容路径不再存在）。"""
     _reset_env()
     async def go():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app.app),
                                      base_url="http://test") as c:
             return await c.get("/app/fnmusic_kugou_pro/_ext/settings?save=1&kugou_url=")
     r = asyncio.run(go())
-    assert r.status_code == 200, f"{r.status_code}: {r.text}"
+    assert r.status_code == 405, f"{r.status_code}: {r.text}"
+    assert r.headers.get("allow") == "POST", r.headers
     assert _env_url() == BASE_URL
 
 
@@ -206,7 +207,7 @@ case("P04 空 URL + 其他字段 → 200 且其他生效", p04)
 case("P05 ftp:// → 400（闸门没松）", p05)
 case("P06 file:// → 400", p06)
 case("P07 合法地址照旧写入", p07)
-case("P08 GET ?save=1 空值同样放行", p08)
+case("P08 GET ?save=1 已移除（405 不写 .env）", p08)
 case("P09 源码：空判断在 400 之前", p09)
 case("P10 前端三个保存按钮初始 disabled", p10)
 case("P11 前端读成功才放开按钮", p11)
